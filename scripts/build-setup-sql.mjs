@@ -25,7 +25,7 @@ const target = join(root, 'supabase', 'setup.sql');
 // supabase/update.sql: only the migrations newer than the last one the owner's
 // live database has, so an update is a single paste too. Bump APPLIED_THROUGH
 // once she has run it.
-const APPLIED_THROUGH = '20261128000001_ai_team.sql';
+const APPLIED_THROUGH = '20261130000001_email_campaigns.sql';
 const pending = files.filter((f) => f > APPLIED_THROUGH);
 const updateTarget = join(root, 'supabase', 'update.sql');
 const updateOutput = `-- ============================================================================
