@@ -68,6 +68,9 @@ const optionalCount = z
   .nullish()
   .transform((v) => v ?? null);
 
+/** `<owner uuid>/<file uuid>.<ext>` in the private social-media bucket. */
+export const MEDIA_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|mp4|mov)$/;
+
 export const GOAL_AREAS = ['personal', 'health', 'money', 'beauty', 'growth', 'travel'] as const;
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export const TRIP_ITEM_KINDS = ['flight', 'stay', 'activity', 'dining', 'packing'] as const;
@@ -774,7 +777,11 @@ export const ENTITIES = {
       scheduledOn: z.string().nullable(),
       status: z.enum(MARKETING_STATUSES),
       caption: z.string().nullable(),
-      notes: z.string().nullable()
+      notes: z.string().nullable(),
+      mediaPath: z.string().nullable().default(null),
+      mediaKind: z.enum(['image', 'video']).nullable().default(null),
+      publishedAt: z.string().nullable().default(null),
+      postUrl: z.string().nullable().default(null)
     }),
     input: z.object({
       title: text(160, 'Title'),
@@ -783,7 +790,23 @@ export const ENTITIES = {
       scheduledOn: optionalDate,
       status: z.enum(MARKETING_STATUSES).default('idea'),
       caption: optionalText(2200),
-      notes: optionalText(2000)
+      notes: optionalText(2000),
+      // Set by the upload and posting flows, not the form.
+      mediaPath: z
+        .string()
+        .regex(MEDIA_PATH)
+        .nullish()
+        .transform((v) => v ?? null),
+      mediaKind: z
+        .enum(['image', 'video'])
+        .nullish()
+        .transform((v) => v ?? null),
+      publishedAt: dateTime.nullish().transform((v) => v ?? null),
+      postUrl: z
+        .string()
+        .regex(/^https:\/\//)
+        .nullish()
+        .transform((v) => v ?? null)
     }),
     label: (r) => r.title,
     paths: ['/kouture/marketing', '/kouture/social']

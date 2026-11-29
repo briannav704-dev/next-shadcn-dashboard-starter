@@ -8,7 +8,7 @@ import { createKoutureRepository } from './kouture-repository';
 import { createLifeRepository } from './life-repository';
 import { createSupabaseAssistantRepository, createSupabaseTeamRepository } from './team-repository';
 
-import type { Approval, AuditEntry, Repositories } from './types';
+import type { Approval, AuditEntry, MediaStore, Repositories } from './types';
 
 type PgError = { message: string; code?: string } | null;
 
@@ -71,6 +71,7 @@ export function createSupabaseRepositories(
     kouture: createKoutureRepository(entities),
     team: createSupabaseTeamRepository(db),
     assistant: createSupabaseAssistantRepository(db),
+    media: createSupabaseMediaStore(db),
 
     core: {
       async getProfile() {
@@ -183,6 +184,37 @@ export function createSupabaseRepositories(
           summary: r.summary
         }));
       }
+    }
+  };
+}
+
+const MEDIA_BUCKET = 'social-media';
+
+function createSupabaseMediaStore(db: SupabaseServerClient): MediaStore {
+  const bucket = () => db.storage.from(MEDIA_BUCKET);
+  const fail = (error: { message: string }, what: string): never => {
+    if (/bucket not found/i.test(error.message)) {
+      throw new AppError(
+        'INVALID',
+        'Your database needs an update. Paste supabase/update.sql into the Supabase SQL Editor and run it once.'
+      );
+    }
+    throw new AppError('UPSTREAM', `Failed to ${what}`, { cause: error });
+  };
+  return {
+    async createUpload(path) {
+      const { data, error } = await bucket().createSignedUploadUrl(path);
+      if (error || !data) return fail(error ?? { message: 'no data' }, 'prepare the upload');
+      return { url: data.signedUrl };
+    },
+    async signedUrl(path, seconds) {
+      const { data, error } = await bucket().createSignedUrl(path, seconds);
+      if (error || !data) return fail(error ?? { message: 'no data' }, 'share the file');
+      return data.signedUrl;
+    },
+    async remove(path) {
+      const { error } = await bucket().remove([path]);
+      if (error) fail(error, 'delete the file');
     }
   };
 }

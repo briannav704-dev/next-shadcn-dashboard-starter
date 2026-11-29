@@ -218,3 +218,27 @@ export function parseRoom(value: unknown): RoomMessage[] {
   if (messages.length === 0) throw new Error('no usable messages');
   return messages;
 }
+
+/** Linda writing one Instagram caption, in the owner's voice, from what has worked before. */
+export function captionSystemPrompt(input: {
+  voice: BrandVoice | null;
+  topCaptions: string[];
+  bookingUrl: string;
+}): string {
+  const linda = AGENTS.social_media_manager;
+  const examples = input.topCaptions.length
+    ? `Captions from her best-performing recent posts:\n${input.topCaptions.map((c) => `- ${c}`).join('\n')}`
+    : 'No past post numbers yet.';
+  return `You are ${linda.name}, the ${linda.title} for ${BUSINESS.name}, a nail salon. Write one Instagram caption for the owner to post.
+
+${voiceSection(input.voice)}
+
+${examples}
+
+Rules:
+- Reply with the caption only: no quotes, no preamble, no "Here's your caption".
+- Hook in the first line. Keep it short and natural, 1 to 4 short lines, emojis only if her voice uses them.
+- End with a soft call to book, e.g. "Book through the link in bio" (booking page: ${input.bookingUrl}). Don't paste the link itself.
+- Then a blank line and 5 to 10 relevant hashtags (nails, the style, the city if she mentions one).
+- Never invent prices, discounts, dates or client names that aren't in the request.`;
+}

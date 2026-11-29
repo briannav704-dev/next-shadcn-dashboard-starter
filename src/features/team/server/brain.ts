@@ -3,7 +3,10 @@ import 'server-only';
 import { loadLifeSnapshot } from '@/features/assistant/server/run-assistant';
 import { runAssistant } from '@/features/assistant/rules';
 import { dayKey } from '@/lib/dates';
+import { BUSINESS } from '@/config/business';
+import { engagement } from '@/features/social/lib/stats';
 import { DAILY_AI_MESSAGES, aiJson, aiReply } from '@/server/ai';
+import { readEnv } from '@/server/env';
 import type { AgentKey } from '@/server/data/types';
 import { AppError } from '@/server/errors';
 import type { OwnerSession } from '@/server/session';
@@ -14,6 +17,7 @@ import {
   type RoomMessage,
   agentSystemPrompt,
   assistantSystemPrompt,
+  captionSystemPrompt,
   parseRoom,
   roomSystemPrompt,
   roomTurns,
@@ -45,7 +49,7 @@ export async function assertUnderDailyCap(session: OwnerSession, now: Date): Pro
   }
 }
 
-async function loadVoice(session: OwnerSession): Promise<BrandVoice | null> {
+export async function loadVoice(session: OwnerSession): Promise<BrandVoice | null> {
   const [row] = await session.repos
     .entities('kouture.brand_voice')
     .list({ limit: 1 })
@@ -112,4 +116,40 @@ export async function assistantReply(session: OwnerSession, now = new Date()): P
     timeZone: session.profile.timezone
   });
   return aiReply(system, toTurns(history));
+}
+
+/** Linda's caption for a planned post, from its title, notes and the best recent captions. */
+export async function writeCaption(
+  session: OwnerSession,
+  item: { title: string; kind: string; notes: string | null; caption: string | null }
+): Promise<string> {
+  const [voice, posts] = await Promise.all([
+    loadVoice(session),
+    session.repos
+      .entities('kouture.social_posts')
+      .list({ order: [{ field: 'postedAt', ascending: false }], limit: 40 })
+      .catch(() => [])
+  ]);
+  const topCaptions = posts
+    .filter((p) => p.platform === 'instagram' && p.caption)
+    .toSorted((a, b) => engagement(b) - engagement(a))
+    .slice(0, 4)
+    .map((p) => (p.caption ?? '').replace(/\s+/g, ' ').slice(0, 300));
+  const system = captionSystemPrompt({
+    voice,
+    topCaptions,
+    bookingUrl: readEnv().NAILZY_BOOKING_URL ?? BUSINESS.nailzyBookingUrl
+  });
+  const request = [
+    `Post: ${item.title} (${item.kind})`,
+    item.notes ? `Her notes: ${item.notes}` : null,
+    item.caption ? `Her current draft, to improve: ${item.caption}` : null
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const caption = await aiReply(system, [{ role: 'user', content: request }]);
+  return caption
+    .replace(/^["“]|["”]$/g, '')
+    .trim()
+    .slice(0, 2200);
 }

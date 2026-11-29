@@ -97,9 +97,9 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
     title: 'Social Media Manager',
     icon: 'social',
     mission:
-      'Reads your Instagram and Facebook numbers: what’s working, when to post, and how you’re growing.',
+      'Reads your Instagram numbers, writes captions in your voice, and posts once you say yes.',
     watches: ['Instagram and Facebook posts', 'Followers', 'Reach, saves and shares'],
-    drafts: [],
+    drafts: ['Instagram posts that are ready to go, with your photo and caption'],
     quickAsks: COMMON_ASKS
   },
   business_analyst: {

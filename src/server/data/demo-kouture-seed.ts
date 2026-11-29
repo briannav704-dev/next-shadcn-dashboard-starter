@@ -220,8 +220,15 @@ export function seedKoutureTables(opts: {
     kind,
     scheduledOn: addDays(today, day),
     status,
-    caption: null,
-    notes: null
+    caption:
+      channel === 'instagram' && status !== 'idea'
+        ? `${title} ✨ Book through the link in bio.\n\n#nails #nailart #chromenails`
+        : null,
+    notes: null,
+    mediaPath: null,
+    mediaKind: null,
+    publishedAt: null,
+    postUrl: null
   }));
 
   const policies: DemoRow[] = (

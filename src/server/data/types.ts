@@ -290,6 +290,15 @@ export interface TeamRepository {
   postOwnerMessage(agentKey: AgentKey, body: string, thread?: AgentThread): Promise<void>;
 }
 
+/** Photos and videos for posts, in a private bucket the owner alone can reach. */
+export interface MediaStore {
+  /** A one-time link the browser uploads the file to; null in the sample preview. */
+  createUpload(path: string): Promise<{ url: string } | null>;
+  /** A short-lived link Instagram can fetch the file from. */
+  signedUrl(path: string, seconds: number): Promise<string>;
+  remove(path: string): Promise<void>;
+}
+
 export type Repositories = {
   life: LifeRepository;
   /** Generic, validated access to every My Life record type. */
@@ -298,4 +307,5 @@ export type Repositories = {
   team: TeamRepository;
   assistant: AssistantRepository;
   core: CoreRepository;
+  media: MediaStore;
 };

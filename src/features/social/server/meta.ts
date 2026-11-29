@@ -44,12 +44,15 @@ export function authorizeUrl(app: MetaApp, redirectUri: string, state: string): 
   return url.toString();
 }
 
-type GraphError = { error?: { message?: string; code?: number; error_subcode?: number } };
+type GraphError = {
+  error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string };
+};
 
 export async function graph<T>(
   path: string,
   params: Record<string, string>,
-  auth: GraphAuth | null
+  auth: GraphAuth | null,
+  method: 'GET' | 'POST' = 'GET'
 ): Promise<T> {
   const host = auth?.host ?? 'facebook';
   // A leading slash skips the version: Instagram's token endpoints are unversioned.
@@ -68,7 +71,15 @@ export async function graph<T>(
   }
   let response: Response;
   try {
-    response = await fetch(url, { signal: AbortSignal.timeout(20_000), cache: 'no-store' });
+    response =
+      method === 'POST'
+        ? // Captions can be long, so POST parameters go in the body, not the URL.
+          await fetch(`${url.origin}${url.pathname}`, {
+            method: 'POST',
+            body: url.searchParams,
+            signal: AbortSignal.timeout(30_000)
+          })
+        : await fetch(url, { signal: AbortSignal.timeout(20_000), cache: 'no-store' });
   } catch (cause) {
     throw new AppError('UPSTREAM', 'Couldn’t reach Instagram/Facebook', { cause });
   }
@@ -90,6 +101,8 @@ export async function graph<T>(
     if (code === 4 || code === 17 || code === 32 || code === 613) {
       throw new AppError('INVALID', 'Meta is limiting requests right now. Try again in an hour.');
     }
+    // Meta's own explanation for the person, e.g. a photo with the wrong shape.
+    if (body.error?.error_user_msg) throw new AppError('INVALID', body.error.error_user_msg);
     throw new AppError('UPSTREAM', `Meta API error ${code ?? response.status}`, {
       cause: body.error
     });
