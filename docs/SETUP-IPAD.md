@@ -155,8 +155,12 @@ server can read it. To stop, tap **Disconnect** on the Social planner.
 1. In your Meta app: **Instagram → API setup → Generate access tokens → Add
    account** and log in as your salon's Instagram (accept the tester invite in
    Instagram if asked).
-2. Tap **Generate token** next to your account and copy it.
-3. In the app: **Social planner → Instagram token**, paste, **Connect**.
+2. In **1. Configure your app**, tap **Create new configuration** (keep its
+   settings, pick your Instagram account), then select it there.
+3. Tap **Generate token** next to your account and copy it.
+4. In the app: **Social planner → Instagram token**, paste, **Connect**. If the
+   token starts with `EAA`, also paste the Instagram account ID (the number
+   under your username on that Meta page).
 
 The app renews the token automatically. If it ever stops, generate and paste a
 new one.

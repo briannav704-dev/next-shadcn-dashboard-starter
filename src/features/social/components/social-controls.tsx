@@ -126,6 +126,9 @@ export function DisconnectMetaButton() {
 /** For an Instagram token copied from the Meta dashboard's "Generate token". */
 export function PasteInstagramToken({ compact = false }: { compact?: boolean }) {
   const [token, setToken] = useState('');
+  const [accountId, setAccountId] = useState('');
+  // Facebook system-user tokens need the Instagram account to read.
+  const needsId = token.trim().startsWith('EAA');
   const [open, setOpen] = useState(!compact);
   const [pending, startTransition] = useTransition();
   if (!open) {
@@ -141,9 +144,13 @@ export function PasteInstagramToken({ compact = false }: { compact?: boolean }) 
       onSubmit={(e) => {
         e.preventDefault();
         startTransition(async () => {
-          const result = await saveInstagramTokenAction({ token });
+          const result = await saveInstagramTokenAction({
+            token,
+            instagramAccountId: needsId ? accountId : undefined
+          });
           if (!result.ok) return void toast.error(result.error);
           setToken('');
+          setAccountId('');
           if (result.data.status === 'synced' && result.data.problems.length) {
             toast.error(result.data.problems[0]);
           } else {
@@ -174,12 +181,28 @@ export function PasteInstagramToken({ compact = false }: { compact?: boolean }) 
         <Button
           type='submit'
           className='h-11 rounded-full'
-          disabled={pending || token.trim().length < 20}
+          disabled={pending || token.trim().length < 20 || (needsId && !accountId.trim())}
         >
           {pending ? <Icons.spinner className='size-4 animate-spin' /> : null}
           Connect
         </Button>
       </div>
+      {needsId && (
+        <div className='space-y-1'>
+          <label htmlFor='ig-account-id' className='text-sm font-medium'>
+            Instagram account ID
+          </label>
+          <input
+            id='ig-account-id'
+            inputMode='numeric'
+            autoComplete='off'
+            value={accountId}
+            onChange={(e) => setAccountId(e.target.value.replace(/\D/g, ''))}
+            placeholder='The number under your username, e.g. 1784…'
+            className='border-input bg-card focus-visible:border-ring focus-visible:ring-ring/40 h-11 w-full rounded-xl border px-3 text-base outline-none focus-visible:ring-3 md:text-sm'
+          />
+        </div>
+      )}
     </form>
   );
 }

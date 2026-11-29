@@ -42,16 +42,21 @@ const tokenSchema = z.object({
     .trim()
     .min(20, 'That doesn’t look like a whole token. Copy it again.')
     .max(2000, 'That’s too long to be a token.')
-    .regex(/^[A-Za-z0-9_.|-]+$/, 'Paste only the token, with no spaces or quotes.')
+    .regex(/^[A-Za-z0-9_.|-]+$/, 'Paste only the token, with no spaces or quotes.'),
+  instagramAccountId: z
+    .string()
+    .trim()
+    .regex(/^(\d{5,30})?$/, 'The Instagram account ID is numbers only.')
+    .optional()
 });
 
 /** Saves an Instagram token copied from the Meta dashboard, then pulls the first stats. */
 export async function saveInstagramTokenAction(
   input: z.infer<typeof tokenSchema>
 ): Promise<ActionResult<SocialSyncResult>> {
-  return runAction(tokenSchema, input, async ({ token }) => {
+  return runAction(tokenSchema, input, async ({ token, instagramAccountId }) => {
     const session = await requireOwnerAction();
-    const result = await saveInstagramToken(session, token);
+    const result = await saveInstagramToken(session, token, instagramAccountId || null);
     refresh();
     return result;
   });
