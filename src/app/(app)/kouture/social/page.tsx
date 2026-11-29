@@ -13,7 +13,7 @@ import {
 import { ConnectStatusToast } from '@/features/social/components/social-controls';
 import { SocialInsights } from '@/features/social/components/social-insights';
 import { summarize } from '@/features/social/lib/stats';
-import { metaApp } from '@/features/social/server/sync';
+import { instagramApp, metaApp } from '@/features/social/server/sync';
 import { addDays, relativeDayLabel, todayKey } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { MARKETING_STATUSES } from '@/server/entities/definitions';
@@ -63,7 +63,7 @@ export default async function SocialPage({ searchParams }: PageProps) {
       .catch(() => []),
     repos
       .entities('kouture.social_tokens')
-      .list({ eq: { platform: 'meta' } })
+      .list()
       .catch(() => [])
   ]);
   const summaries = accounts.map((account) =>
@@ -95,8 +95,14 @@ export default async function SocialPage({ searchParams }: PageProps) {
         <SocialInsights
           accounts={accounts}
           summaries={summaries}
-          connected={tokens.length > 0}
-          appReady={metaApp() !== null}
+          connectedVia={
+            tokens.some((t) => t.platform === 'instagram')
+              ? 'instagram'
+              : tokens.some((t) => t.platform === 'meta')
+                ? 'meta'
+                : null
+          }
+          ready={{ instagram: instagramApp() !== null, meta: metaApp() !== null }}
           demo={mode === 'demo'}
           timeZone={profile.timezone}
         />

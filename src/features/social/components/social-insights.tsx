@@ -14,7 +14,7 @@ import {
   engagement
 } from '../lib/stats';
 
-import { ConnectMetaButton, DisconnectMetaButton, SyncSocialButton } from './social-controls';
+import { ConnectButton, DisconnectMetaButton, SyncSocialButton } from './social-controls';
 
 const linda = AGENTS.social_media_manager;
 
@@ -136,18 +136,21 @@ function PlatformCard({
 export function SocialInsights({
   accounts,
   summaries,
-  connected,
-  appReady,
+  connectedVia,
+  ready,
   demo,
   timeZone
 }: {
   accounts: SocialAccount[];
   summaries: PlatformSummary[];
-  connected: boolean;
-  appReady: boolean;
+  /** The login the saved connection came from, if any. */
+  connectedVia: 'instagram' | 'meta' | null;
+  /** Which logins are set up in Vercel. */
+  ready: { instagram: boolean; meta: boolean };
   demo: boolean;
   timeZone: string;
 }) {
+  const connected = connectedVia !== null;
   if (!connected && accounts.length === 0) {
     return (
       <SectionCard title='Your social numbers' eyebrow={`${linda.name} · ${linda.title}`}>
@@ -156,10 +159,10 @@ export function SocialInsights({
           every day: what’s working, when to post, and how you’re growing. Read-only: she can’t post
           or change anything.
         </p>
-        <div className='mt-4'>
-          {appReady ? (
-            <ConnectMetaButton />
-          ) : (
+        <div className='mt-4 flex flex-wrap items-center gap-2'>
+          {ready.instagram && <ConnectButton via='instagram' />}
+          {ready.meta && <ConnectButton via='meta' secondary={ready.instagram} />}
+          {!ready.instagram && !ready.meta && (
             <p className='bg-blush/50 rounded-xl px-3 py-2.5 text-sm leading-relaxed'>
               First, a one-time setup with Meta (about 15 minutes). The steps are in{' '}
               <strong>docs/SETUP-IPAD.md</strong> under “Instagram &amp; Facebook”.
@@ -180,7 +183,7 @@ export function SocialInsights({
           Ask {linda.name} about your numbers
         </Link>
         <SyncSocialButton demo={demo} />
-        {!demo && appReady && <ConnectMetaButton reconnect />}
+        {!demo && connectedVia && <ConnectButton via={connectedVia} reconnect />}
         {!demo && connected && <DisconnectMetaButton />}
       </div>
       <div className='grid gap-4 lg:grid-cols-2'>

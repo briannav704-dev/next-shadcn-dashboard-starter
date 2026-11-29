@@ -35,6 +35,12 @@ const fields = {
   META_LOGIN_CONFIG_ID: z
     .string()
     .regex(/^\d{6,20}$/, 'must be the Configuration ID (numbers only)'),
+  // Optional Instagram-only login (no Facebook Page). From the Meta app's
+  // Instagram product → API setup with Instagram business login.
+  INSTAGRAM_APP_ID: z.string().regex(/^\d{6,20}$/, 'must be the Instagram App ID (numbers only)'),
+  INSTAGRAM_APP_SECRET: z
+    .string()
+    .regex(/^[0-9a-f]{32}$/i, 'must be the 32-character Instagram App Secret'),
   // Optional texting through Twilio. Secrets: set in Vercel only.
   TWILIO_ACCOUNT_SID: z
     .string()

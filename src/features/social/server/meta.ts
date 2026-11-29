@@ -13,7 +13,14 @@ import type { SocialPostInput } from '../lib/stats';
 export const META_STATE_COOKIE = 'kouture_meta_state';
 
 const VERSION = 'v24.0';
-const GRAPH = `https://graph.facebook.com/${VERSION}`;
+const HOSTS = {
+  facebook: `https://graph.facebook.com/${VERSION}`,
+  // Instagram Login (no Facebook Page): same objects, its own host.
+  instagram: `https://graph.instagram.com/${VERSION}`
+};
+
+/** How to call the Graph API: a token, and which login it came from. */
+export type GraphAuth = { token: string; appSecret: string; host?: keyof typeof HOSTS };
 export const META_SCOPES = [
   'pages_show_list',
   'pages_read_engagement',
@@ -39,19 +46,25 @@ export function authorizeUrl(app: MetaApp, redirectUri: string, state: string): 
 
 type GraphError = { error?: { message?: string; code?: number; error_subcode?: number } };
 
-async function graph<T>(
+export async function graph<T>(
   path: string,
   params: Record<string, string>,
-  auth: { token: string; appSecret: string } | null
+  auth: GraphAuth | null
 ): Promise<T> {
-  const url = new URL(`${GRAPH}/${path}`);
+  const host = auth?.host ?? 'facebook';
+  // A leading slash skips the version: Instagram's token endpoints are unversioned.
+  const url = new URL(
+    path.startsWith('/') ? `${new URL(HOSTS[host]).origin}${path}` : `${HOSTS[host]}/${path}`
+  );
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   if (auth) {
     url.searchParams.set('access_token', auth.token);
-    url.searchParams.set(
-      'appsecret_proof',
-      createHmac('sha256', auth.appSecret).update(auth.token).digest('hex')
-    );
+    if (host === 'facebook') {
+      url.searchParams.set(
+        'appsecret_proof',
+        createHmac('sha256', auth.appSecret).update(auth.token).digest('hex')
+      );
+    }
   }
   let response: Response;
   try {
@@ -151,10 +164,7 @@ const IG_TYPE: Record<string, SocialPostInput['mediaType']> = {
 
 const POSTS = 25;
 
-export async function pullInstagram(
-  instagramId: string,
-  auth: { token: string; appSecret: string }
-): Promise<PlatformPull> {
+export async function pullInstagram(instagramId: string, auth: GraphAuth): Promise<PlatformPull> {
   const [profile, media] = await Promise.all([
     graph<{ username?: string; followers_count?: number; media_count?: number }>(
       instagramId,
@@ -217,7 +227,7 @@ const IG_METRICS = [
 
 async function instagramInsights(
   mediaId: string,
-  auth: { token: string; appSecret: string }
+  auth: GraphAuth
 ): Promise<Pick<SocialPostInput, 'saves' | 'shares' | 'reach' | 'views'>> {
   for (const metrics of IG_METRICS) {
     try {
@@ -243,10 +253,7 @@ async function instagramInsights(
   return { reach: null, saves: null, shares: null, views: null };
 }
 
-export async function pullFacebook(
-  pageId: string,
-  auth: { token: string; appSecret: string }
-): Promise<PlatformPull> {
+export async function pullFacebook(pageId: string, auth: GraphAuth): Promise<PlatformPull> {
   const [page, feed] = await Promise.all([
     graph<{ name?: string; followers_count?: number; fan_count?: number }>(
       pageId,
