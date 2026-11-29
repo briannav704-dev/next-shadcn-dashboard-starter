@@ -18,10 +18,10 @@ import {
   pullInstagram
 } from './meta';
 
-const TOKEN_PURPOSE = 'meta-page-token';
-const INSTAGRAM_PURPOSE = 'instagram-token';
+export const TOKEN_PURPOSE = 'meta-page-token';
+export const INSTAGRAM_PURPOSE = 'instagram-token';
 // Instagram Login tokens last 60 days; refresh once they're 10 days old.
-const REFRESH_WHEN_LEFT_MS = 50 * 86_400_000;
+export const REFRESH_WHEN_LEFT_MS = 50 * 86_400_000;
 const MIN_GAP_MS = 3 * 3_600_000;
 
 export function metaApp(): MetaApp | null {
@@ -44,7 +44,7 @@ export function instagramApp(): InstagramApp | null {
  * Key for sealing Instagram Login tokens. Either app secret works; the Meta one
  * comes first so a token pasted from the Meta dashboard needs no extra setup.
  */
-function instagramSealSecret(): string | null {
+export function instagramSealSecret(): string | null {
   const env = readEnv();
   return env.META_APP_SECRET ?? env.INSTAGRAM_APP_SECRET ?? null;
 }

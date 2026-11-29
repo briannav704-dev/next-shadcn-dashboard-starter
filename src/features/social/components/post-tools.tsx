@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
 import { Icons } from '@/components/icons';
@@ -9,7 +9,9 @@ import { Button } from '@/components/ui/button';
 import { MAX_VIDEO_BYTES, prepareImage } from '../lib/prepare-media';
 import {
   attachMediaAction,
+  cancelScheduleAction,
   postNowAction,
+  schedulePostAction,
   prepareMediaUploadAction,
   removeMediaAction,
   writeCaptionAction
@@ -25,18 +27,41 @@ export type PostToolsItem = {
   postUrl: string | null;
 };
 
+export type PostSchedule = {
+  publishAt: string;
+  status: 'pending' | 'publishing' | 'done' | 'failed' | 'cancelled';
+  lastError: string | null;
+};
+
+/** `yyyy-MM-ddTHH:mm` in the browser's time zone, for a datetime-local input. */
+function localInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function defaultTime(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(18, 0, 0, 0);
+  return localInputValue(d);
+}
+
 /** Photo/video, Linda's caption and "Post now" for one planned Instagram post. */
 export function PostTools({
   item,
   aiOn,
-  instagramReady
+  instagramReady,
+  schedule = null
 }: {
   item: PostToolsItem;
   aiOn: boolean;
   instagramReady: boolean;
+  schedule?: PostSchedule | null;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
+  const [picking, setPicking] = useState(false);
+  const [when, setWhen] = useState(defaultTime);
 
   if (item.channel !== 'instagram') return null;
   // Marked published by hand: it went out outside the app.
@@ -98,6 +123,32 @@ export function PostTools({
   }
 
   const canPost = instagramReady && item.mediaKind && item.caption?.trim();
+  const queued = schedule && (schedule.status === 'pending' || schedule.status === 'publishing');
+  const whenLabel = (iso: string) =>
+    new Intl.DateTimeFormat('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    }).format(new Date(iso));
+
+  function saveSchedule() {
+    startTransition(async () => {
+      const result = await schedulePostAction({
+        itemId: item.id,
+        publishAt: new Date(when).toISOString()
+      });
+      if (!result.ok) return void toast.error(result.error);
+      setPicking(false);
+      if (result.data.timerRunning)
+        toast.success(`Scheduled for ${whenLabel(result.data.publishAt)}`);
+      else
+        toast.error(
+          'Saved, but the database timer is off. Run the latest update.sql in Supabase to turn it on.'
+        );
+    });
+  }
 
   return (
     <div className='mt-2 flex flex-wrap items-center gap-1.5'>
@@ -160,7 +211,78 @@ export function PostTools({
           {item.caption ? 'Rewrite caption' : 'Write caption'}
         </Button>
       )}
-      {canPost && (
+      {queued && (
+        <span className='bg-champagne/40 text-gold-ink inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2 text-[0.7rem]'>
+          <Icons.calendarEvent className='size-3' aria-hidden />
+          {schedule.status === 'publishing'
+            ? 'Posting now…'
+            : `Posts ${whenLabel(schedule.publishAt)}`}
+          <button
+            type='button'
+            className='hover:bg-champagne grid size-4 place-items-center rounded-full'
+            aria-label='Cancel the scheduled post'
+            disabled={pending}
+            onClick={() =>
+              startTransition(async () => {
+                const result = await cancelScheduleAction({ itemId: item.id });
+                if (result.ok) toast.success('Schedule cancelled');
+                else toast.error(result.error);
+              })
+            }
+          >
+            <Icons.close className='size-3' aria-hidden />
+          </button>
+        </span>
+      )}
+      {schedule?.status === 'failed' && (
+        <p className='text-destructive w-full text-[0.7rem]'>
+          Didn’t post: {schedule.lastError ?? 'Instagram refused it.'} Fix it and schedule again.
+        </p>
+      )}
+      {canPost && !queued && !picking && (
+        <Button
+          variant='outline'
+          size='xs'
+          className='rounded-full'
+          disabled={pending}
+          onClick={() => setPicking(true)}
+        >
+          <Icons.calendarEvent className='size-3' aria-hidden />
+          Schedule
+        </Button>
+      )}
+      {picking && (
+        <div className='flex w-full flex-wrap items-center gap-1.5'>
+          <label htmlFor={`when-${item.id}`} className='sr-only'>
+            Post at
+          </label>
+          <input
+            id={`when-${item.id}`}
+            type='datetime-local'
+            value={when}
+            onChange={(e) => setWhen(e.target.value)}
+            className='border-input bg-card h-8 min-w-0 flex-1 rounded-lg border px-2 text-base md:text-xs'
+          />
+          <Button
+            size='xs'
+            className='rounded-full'
+            disabled={pending || !when}
+            onClick={saveSchedule}
+          >
+            Save
+          </Button>
+          <Button
+            variant='ghost'
+            size='xs'
+            className='rounded-full'
+            disabled={pending}
+            onClick={() => setPicking(false)}
+          >
+            Cancel
+          </Button>
+        </div>
+      )}
+      {canPost && !queued && (
         <Button
           size='xs'
           className='rounded-full'

@@ -43,12 +43,35 @@ export async function publishMarketingItem(
   }
   const { auth, userId } = connection;
   const fileUrl = await session.repos.media.signedUrl(item.mediaPath, SIGNED_LINK_SECONDS);
+  const postUrl = await publishToInstagram({
+    auth,
+    userId,
+    mediaUrl: fileUrl,
+    mediaKind: item.mediaKind,
+    caption: item.caption
+  });
+  await items.update(item.id, {
+    status: 'published',
+    publishedAt: now.toISOString(),
+    postUrl
+  });
+  return { postUrl, demo: false };
+}
 
+/** Container → wait → publish → permalink. Shared by "Post now" and scheduled posts. */
+export async function publishToInstagram(input: {
+  auth: GraphAuth;
+  userId: string;
+  mediaUrl: string;
+  mediaKind: 'image' | 'video';
+  caption: string;
+}): Promise<string | null> {
+  const { auth, userId, mediaUrl, mediaKind, caption } = input;
   const container = await graph<{ id: string }>(
     `${userId}/media`,
-    item.mediaKind === 'video'
-      ? { media_type: 'REELS', video_url: fileUrl, caption: item.caption, share_to_feed: 'true' }
-      : { image_url: fileUrl, caption: item.caption },
+    mediaKind === 'video'
+      ? { media_type: 'REELS', video_url: mediaUrl, caption, share_to_feed: 'true' }
+      : { image_url: mediaUrl, caption },
     auth,
     'POST'
   );
@@ -64,13 +87,7 @@ export async function publishMarketingItem(
     { fields: 'permalink' },
     auth
   ).catch(() => ({ permalink: undefined }));
-  const postUrl = details.permalink?.startsWith('https://') ? details.permalink : null;
-  await items.update(item.id, {
-    status: 'published',
-    publishedAt: now.toISOString(),
-    postUrl
-  });
-  return { postUrl, demo: false };
+  return details.permalink?.startsWith('https://') ? details.permalink : null;
 }
 
 /** Instagram processes uploads before they can be published; videos take a while. */

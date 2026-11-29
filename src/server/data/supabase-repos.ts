@@ -72,6 +72,21 @@ export function createSupabaseRepositories(
     team: createSupabaseTeamRepository(db),
     assistant: createSupabaseAssistantRepository(db),
     media: createSupabaseMediaStore(db),
+    scheduler: {
+      async enable(endpoint, secretHash) {
+        const { data, error } = await db
+          .schema('kouture')
+          .rpc('enable_post_scheduler', { p_endpoint: endpoint, p_secret_hash: secretHash });
+        if (error?.code === '42883' || error?.code === 'PGRST202') {
+          throw new AppError(
+            'INVALID',
+            'Your database needs an update. Paste supabase/update.sql into the Supabase SQL Editor and run it once.'
+          );
+        }
+        if (error) throw new AppError('UPSTREAM', 'Failed to turn on scheduling', { cause: error });
+        return data === true;
+      }
+    },
 
     core: {
       async getProfile() {

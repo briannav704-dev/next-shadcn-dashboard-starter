@@ -299,6 +299,12 @@ export interface MediaStore {
   remove(path: string): Promise<void>;
 }
 
+/** Turns on the database timer that pings the app to publish due posts. */
+export interface SchedulerSetup {
+  /** True when the five-minute ping is running. */
+  enable(endpoint: string, secretHash: string): Promise<boolean>;
+}
+
 export type Repositories = {
   life: LifeRepository;
   /** Generic, validated access to every My Life record type. */
@@ -308,4 +314,5 @@ export type Repositories = {
   assistant: AssistantRepository;
   core: CoreRepository;
   media: MediaStore;
+  scheduler: SchedulerSetup;
 };

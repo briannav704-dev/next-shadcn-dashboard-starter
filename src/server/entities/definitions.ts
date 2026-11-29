@@ -1012,6 +1012,35 @@ export const ENTITIES = {
     paths: ['/kouture/social'],
     uniqueBy: ['platform']
   }),
+  'kouture.scheduled_posts': entity({
+    schema: 'kouture',
+    table: 'scheduled_posts',
+    row: z.object({
+      id,
+      itemId: z.string(),
+      publishAt: z.string(),
+      mediaUrl: z.string(),
+      mediaKind: z.enum(['image', 'video']),
+      status: z.enum(['pending', 'publishing', 'done', 'failed', 'cancelled']),
+      attempts: num,
+      lastError: z.string().nullable()
+    }),
+    input: z.object({
+      itemId: z.string().min(1).max(64),
+      publishAt: dateTime,
+      mediaUrl: z
+        .string()
+        .regex(/^https:\/\//)
+        .max(2000),
+      mediaKind: z.enum(['image', 'video']),
+      status: z.enum(['pending', 'publishing', 'done', 'failed', 'cancelled']).default('pending'),
+      attempts: z.number().int().min(0).max(10).default(0),
+      lastError: optionalText(500)
+    }),
+    label: () => 'scheduled post',
+    paths: ['/kouture/social'],
+    uniqueBy: ['itemId']
+  }),
   'kouture.sync_runs': entity({
     schema: 'kouture',
     table: 'sync_runs',
