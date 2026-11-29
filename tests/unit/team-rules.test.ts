@@ -48,6 +48,7 @@ function snapshot(over: Partial<TeamSnapshot> = {}): TeamSnapshot {
     payments: [],
     expenses: [],
     clients: [],
+    social: { accounts: [], posts: [], followers: [] },
     inventory: [],
     marketing: [
       {
@@ -273,5 +274,61 @@ describe('ceo briefing and quick answers', () => {
     expect(
       quickAnswer('needs', { open: [{ title: 'A', detail: 'b' }], done: [], briefing: null })
     ).toBe('1. A: b');
+  });
+});
+
+describe('social media manager', () => {
+  const account = (over = {}) => ({
+    id: 'acc1',
+    platform: 'instagram' as const,
+    externalId: '17841',
+    username: 'kouturenailbar',
+    followers: 1240,
+    postsCount: 80,
+    lastSyncedAt: NOW.toISOString(),
+    syncOk: true,
+    syncMessage: null,
+    ...over
+  });
+  const post = (daysAgo: number, likes: number, over = {}) => ({
+    id: `p${daysAgo}`,
+    platform: 'instagram' as const,
+    externalId: `ig${daysAgo}`,
+    postedAt: new Date(NOW.getTime() - daysAgo * 86_400_000).toISOString(),
+    mediaType: 'post' as const,
+    caption: `Post from ${daysAgo} days ago`,
+    permalink: null,
+    likes,
+    comments: 2,
+    saves: 1,
+    shares: 0,
+    reach: 300,
+    views: 500,
+    ...over
+  });
+
+  it('asks to connect when nothing is connected', () => {
+    const report = runTeam(snapshot());
+    expect(report.findings.map((f) => f.sourceKey)).toContain('social:connect');
+    expect(report.briefings.social_media_manager).toContain('Connect Instagram');
+  });
+
+  it('flags a quiet Instagram and a broken sync, and briefs the numbers', () => {
+    const report = runTeam(
+      snapshot({
+        social: {
+          accounts: [account({ syncOk: false, syncMessage: 'Signed out' })],
+          posts: [post(9, 40, { caption: 'Chrome french set for the holidays' }), post(15, 12)],
+          followers: [{ id: 'f1', platform: 'instagram', day: '2026-10-20', followers: 1200 }]
+        }
+      })
+    );
+    const keys = report.findings.map((f) => f.sourceKey);
+    expect(keys).toContain('social:quiet:instagram');
+    expect(keys).toContain('social:sync:instagram');
+    expect(keys).not.toContain('social:connect');
+    expect(report.briefings.social_media_manager).toBe(
+      'Instagram: 1,240 followers (+40 in 30 days), 2 posts this month. Best recent: “Chrome french set for the holidays” (43 interactions).'
+    );
   });
 });

@@ -165,3 +165,42 @@ do $$ begin
 end $$;
 select 'ok: brand voice is the owner''s, read-only to agents';
 reset role;
+
+-- Linda files like any agent; agents read social numbers but never the connection.
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', false);
+do $$ begin
+  perform kouture.agent_file('social_media_manager', 'task',
+    '{"sourceKey":"social:quiet:instagram","title":"No Instagram post in 8 days"}');
+  insert into kouture.social_accounts (platform, external_id, username, followers) values ('instagram', '1784', 'kouture', 1200);
+  insert into kouture.social_posts (platform, external_id, posted_at, likes) values ('instagram', 'm1', now(), 40);
+  insert into kouture.social_tokens (platform, token_ciphertext) values ('meta', 'v1.sealed-token-not-plaintext');
+end $$;
+reset role;
+set role kouture_agent;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"kouture_agent","agent_key":"social_media_manager"}', false);
+do $$ begin
+  if (select count(*) from kouture.social_posts) <> 1 then
+    raise exception 'FAIL: Linda cannot read social posts';
+  end if;
+  begin
+    perform 1 from kouture.social_tokens;
+    raise exception 'FAIL: an agent read the social connection';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update kouture.social_accounts set followers = 999999;
+    raise exception 'FAIL: an agent changed social numbers';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000ff","role":"authenticated"}', false);
+do $$ begin
+  if exists (select 1 from kouture.social_tokens) or exists (select 1 from kouture.social_posts) then
+    raise exception 'FAIL: other identity can see social data';
+  end if;
+end $$;
+select 'ok: Linda reads social numbers, never the connection';
+reset role;

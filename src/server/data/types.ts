@@ -165,7 +165,8 @@ export const AGENT_KEYS = [
   'marketing_director',
   'finance_manager',
   'inventory_manager',
-  'business_analyst'
+  'business_analyst',
+  'social_media_manager'
 ] as const;
 export type AgentKey = (typeof AGENT_KEYS)[number];
 export type AgentTaskStatus = 'open' | 'done' | 'dismissed';

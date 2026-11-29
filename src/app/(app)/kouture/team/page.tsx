@@ -72,7 +72,7 @@ export default async function TeamPage() {
     <PageContainer
       eyebrow='Kouture · AI management team'
       pageTitle='Your team'
-      pageDescription='Seven specialists check the salon every day, keep their own to-do lists, and draft anything outward for your approval. Nothing is sent without your yes.'
+      pageDescription='Eight specialists check the salon every day, keep their own to-do lists, and draft anything outward for your approval. Nothing is sent without your yes.'
       pageHeaderAction={<RunTeamButton lastRunAt={ceoBriefing?.createdAt ?? null} />}
     >
       <div className='grid gap-5 lg:grid-cols-12'>

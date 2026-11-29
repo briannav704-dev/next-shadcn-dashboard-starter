@@ -29,6 +29,12 @@ const fields = {
     .string()
     .regex(/^sk-ant-[A-Za-z0-9_-]{20,}$/, 'must be a Claude API key (starts with sk-ant-)'),
   AI_MODEL: z.enum(['haiku', 'opus']),
+  // Optional Instagram + Facebook stats through a Meta app. Secret: Vercel only.
+  META_APP_ID: z.string().regex(/^\d{6,20}$/, 'must be the App ID (numbers only)'),
+  META_APP_SECRET: z.string().regex(/^[0-9a-f]{32}$/i, 'must be the 32-character App Secret'),
+  META_LOGIN_CONFIG_ID: z
+    .string()
+    .regex(/^\d{6,20}$/, 'must be the Configuration ID (numbers only)'),
   // Optional texting through Twilio. Secrets: set in Vercel only.
   TWILIO_ACCOUNT_SID: z
     .string()

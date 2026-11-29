@@ -118,6 +118,39 @@ anything outward still waits for your yes in Approvals. The app also stops at
 150 messages a day as a safety net. To switch it off, delete the key in Vercel
 and redeploy.
 
+## Optional: Instagram & Facebook (Linda, your Social Media Manager)
+
+Free. Linda reads your posts, reach and followers; she can't post or change
+anything. About 15 minutes, once.
+
+1. **Database:** paste `supabase/update.sql` into Supabase → SQL Editor → **Run**.
+2. **Instagram:** Settings → Account type and tools → switch to a **Professional
+   (Business)** account if it isn't one, and link it to your salon's **Facebook
+   Page** (Instagram → Edit profile → Page).
+3. Go to **developers.facebook.com**, sign in with your Facebook, and tap **Get
+   started** (verify your account if asked).
+4. **My Apps → Create app.** Name it "Kouture Life OS". When asked for a use
+   case pick **Other**, then app type **Business**.
+5. In the app, add the product **Facebook Login for Business**:
+   - **Settings → Valid OAuth Redirect URIs:**
+     `https://next-shadcn-dashboard-starter-kappa.vercel.app/api/social/meta/callback`
+   - **Configurations → Create configuration:** token type **User access token**;
+     permissions `pages_show_list`, `pages_read_engagement`, `read_insights`,
+     `instagram_basic`, `instagram_manage_insights`, `business_management`.
+     Copy the **Configuration ID**.
+6. **App settings → Basic:** copy the **App ID** and the **App Secret** (tap Show).
+7. **Vercel → Settings → Environment Variables:** add `META_APP_ID`,
+   `META_APP_SECRET` (mark **Sensitive**) and `META_LOGIN_CONFIG_ID`, then
+   **Redeploy**.
+8. In the app, open **Social planner → Connect Instagram & Facebook**, pick your
+   Page and Instagram account, and allow everything it asks for.
+
+The app stays in Meta's development mode, which is all you need for your own
+accounts: no Meta review. The connection is stored encrypted and only the app
+server can read it. To stop, tap **Disconnect** on the Social planner.
+
+TikTok comes later: TikTok reviews every app first (a few days to two weeks).
+
 ## Optional, later: automatic texts (Twilio)
 
 Off by default and free until you do this. Costs roughly $20 once (carrier
