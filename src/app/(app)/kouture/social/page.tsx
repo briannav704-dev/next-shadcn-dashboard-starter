@@ -10,10 +10,14 @@ import {
   MARKETING_STATUS_LABEL,
   SOCIAL_CHANNELS
 } from '@/features/kouture/forms';
-import { relativeDayLabel, todayKey } from '@/lib/dates';
+import { ConnectStatusToast } from '@/features/social/components/social-controls';
+import { SocialInsights } from '@/features/social/components/social-insights';
+import { summarize } from '@/features/social/lib/stats';
+import { metaApp } from '@/features/social/server/sync';
+import { addDays, relativeDayLabel, todayKey } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { MARKETING_STATUSES } from '@/server/entities/definitions';
-import { requireOwnerPage } from '@/server/session';
+import { requestNow, requireOwnerPage } from '@/server/session';
 
 export const metadata: Metadata = { title: 'Social planner' };
 
@@ -35,12 +39,36 @@ const socialFields = FORMS.marketing.map((f) =>
     : f
 );
 
-export default async function SocialPage() {
-  const { repos, profile } = await requireOwnerPage();
+type PageProps = { searchParams: Promise<{ social?: string }> };
+
+export default async function SocialPage({ searchParams }: PageProps) {
+  const { repos, profile, mode } = await requireOwnerPage();
+  const { social: connectStatus } = await searchParams;
   const today = todayKey(profile.timezone);
-  const all = await repos
-    .entities('kouture.marketing_items')
-    .list({ order: [{ field: 'scheduledOn' }] });
+  const now = requestNow();
+  const [all, accounts, socialPosts, followers, tokens] = await Promise.all([
+    repos.entities('kouture.marketing_items').list({ order: [{ field: 'scheduledOn' }] }),
+    // Before the database update these tables don't exist; the planner still works.
+    repos
+      .entities('kouture.social_accounts')
+      .list()
+      .catch(() => []),
+    repos
+      .entities('kouture.social_posts')
+      .list({ order: [{ field: 'postedAt', ascending: false }], limit: 120 })
+      .catch(() => []),
+    repos
+      .entities('kouture.social_followers')
+      .list({ range: { field: 'day', gte: addDays(today, -120) } })
+      .catch(() => []),
+    repos
+      .entities('kouture.social_tokens')
+      .list({ eq: { platform: 'meta' } })
+      .catch(() => [])
+  ]);
+  const summaries = accounts.map((account) =>
+    summarize({ account, posts: socialPosts, followers, now, timeZone: profile.timezone })
+  );
   const posts = all.filter(
     (i) =>
       (SOCIAL_CHANNELS as readonly string[]).includes(i.channel) &&
@@ -51,7 +79,7 @@ export default async function SocialPage() {
     <PageContainer
       eyebrow='Kouture · Growth'
       pageTitle='Social planner'
-      pageDescription='Move each post from idea to published. Posting stays with you until your Marketing Director can request it for approval in Phase 5.'
+      pageDescription='How your posts are doing, and every post from idea to published.'
       pageHeaderAction={
         <AddButton
           entity='kouture.marketing_items'
@@ -62,6 +90,18 @@ export default async function SocialPage() {
         />
       }
     >
+      <ConnectStatusToast status={connectStatus ?? null} />
+      <div className='mb-6'>
+        <SocialInsights
+          accounts={accounts}
+          summaries={summaries}
+          connected={tokens.length > 0}
+          appReady={metaApp() !== null}
+          demo={mode === 'demo'}
+          timeZone={profile.timezone}
+        />
+      </div>
+      <h2 className='font-display mb-3 text-xl font-medium'>Post planner</h2>
       <div className='-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-5 md:overflow-visible md:px-0'>
         {MARKETING_STATUSES.map((status) => {
           const column = posts.filter((p) => p.status === status);

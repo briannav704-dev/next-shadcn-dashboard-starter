@@ -8,6 +8,16 @@ import {
   topServices
 } from '@/features/kouture/lib/insights';
 import { quarterlyDeadlines, taxYearSummary } from '@/features/kouture/lib/taxes';
+import {
+  type FollowerPoint,
+  MEDIA_LABEL,
+  PLATFORM_LABEL,
+  type SocialAccount,
+  type SocialPost,
+  captionPreview,
+  engagement,
+  summarize
+} from '@/features/social/lib/stats';
 import { addDays, dayKey, formatTime, startOfMonth, startOfWeek } from '@/lib/dates';
 import { formatCents } from '@/lib/money';
 import type {
@@ -62,6 +72,7 @@ export type TeamSnapshot = {
   calendar: { connected: boolean; lastRun: { ranAt: string; ok: boolean } | null };
   pendingApprovals: number;
   bookingUrl: string;
+  social: { accounts: SocialAccount[]; posts: SocialPost[]; followers: FollowerPoint[] };
 };
 
 export type Finding = {
@@ -437,6 +448,77 @@ export function runTeam(s: TeamSnapshot): TeamReport {
             .slice(0, 3)
             .map((m) => `${m.title} (${shortDay(m.scheduledOn!)})`)
             .join('; ')}.`;
+  }
+
+  // ── Social media ─────────────────────────────────────────────────────────
+  {
+    const agent: AgentKey = 'social_media_manager';
+    const { accounts } = s.social;
+    const lines: string[] = [];
+    if (accounts.length === 0) {
+      findings.push({
+        agent,
+        sourceKey: 'social:connect',
+        title: 'Connect Instagram and Facebook',
+        detail:
+          'Once connected, I can read your posts, reach and followers and tell you what’s working.',
+        severity: 'info',
+        href: '/kouture/social'
+      });
+    }
+    for (const account of accounts
+      .toSorted((a, b) => a.platform.localeCompare(b.platform))
+      .toReversed()) {
+      const label = PLATFORM_LABEL[account.platform];
+      if (account.syncOk === false) {
+        findings.push({
+          agent,
+          sourceKey: `social:sync:${account.platform}`,
+          title: `${label} stats aren’t updating`,
+          detail: account.syncMessage,
+          severity: 'attention',
+          href: '/kouture/social'
+        });
+      }
+      const summary = summarize({ account, ...s.social, now, timeZone: tz });
+      if (
+        account.platform === 'instagram' &&
+        summary.daysSinceLastPost !== null &&
+        summary.daysSinceLastPost >= 7
+      ) {
+        findings.push({
+          agent,
+          sourceKey: 'social:quiet:instagram',
+          title: `No Instagram post in ${summary.daysSinceLastPost} days`,
+          detail: summary.bestType
+            ? `${MEDIA_LABEL[summary.bestType.type]} do best for you. A quick one this week keeps you in the feed.`
+            : 'A quick post or story this week keeps you in the feed.',
+          severity: 'attention',
+          href: '/kouture/social'
+        });
+      }
+      const parts = [
+        summary.followers !== null
+          ? `${label}: ${summary.followers.toLocaleString('en-US')} followers${
+              summary.followerChange30 !== null
+                ? ` (${summary.followerChange30 >= 0 ? '+' : ''}${summary.followerChange30} in 30 days)`
+                : ''
+            }, ${plural(summary.postsLast30, 'post')} this month.`
+          : `${label}: ${plural(summary.postsLast30, 'post')} this month.`
+      ];
+      const top = summary.topPosts[0];
+      if (top)
+        parts.push(
+          `Best recent: “${captionPreview(top.caption, 6)}” (${plural(engagement(top), 'interaction')}).`
+        );
+      if (summary.bestType) parts.push(`${MEDIA_LABEL[summary.bestType.type]} do best.`);
+      if (summary.bestWeekday) parts.push(`${summary.bestWeekday} posts get the most love.`);
+      lines.push(parts.join(' '));
+    }
+    briefings[agent] =
+      lines.length > 0
+        ? lines.join('\n')
+        : 'Connect Instagram and Facebook on the Social planner page and I’ll start reading your numbers.';
   }
 
   // ── Business analyst ────────────────────────────────────────────────────

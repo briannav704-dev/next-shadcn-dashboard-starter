@@ -91,6 +91,17 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
     drafts: ['Restock orders'],
     quickAsks: COMMON_ASKS
   },
+  social_media_manager: {
+    key: 'social_media_manager',
+    name: 'Linda',
+    title: 'Social Media Manager',
+    icon: 'social',
+    mission:
+      'Reads your Instagram and Facebook numbers: what’s working, when to post, and how you’re growing.',
+    watches: ['Instagram and Facebook posts', 'Followers', 'Reach, saves and shares'],
+    drafts: [],
+    quickAsks: COMMON_ASKS
+  },
   business_analyst: {
     key: 'business_analyst',
     name: 'Ana',
@@ -108,6 +119,7 @@ export const TEAM_ORDER: AgentKey[] = [
   'operations_manager',
   'client_relations',
   'marketing_director',
+  'social_media_manager',
   'finance_manager',
   'inventory_manager',
   'business_analyst'

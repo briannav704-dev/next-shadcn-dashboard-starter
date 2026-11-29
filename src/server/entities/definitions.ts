@@ -56,6 +56,16 @@ export const EVENT_CATEGORIES = [
   'social',
   'other'
 ] as const;
+export const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'tiktok'] as const;
+export const SOCIAL_MEDIA_TYPES = ['post', 'carousel', 'reel', 'video', 'story'] as const;
+const count = z.number().int().min(0).default(0);
+const optionalCount = z
+  .number()
+  .int()
+  .min(0)
+  .nullish()
+  .transform((v) => v ?? null);
+
 export const GOAL_AREAS = ['personal', 'health', 'money', 'beauty', 'growth', 'travel'] as const;
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export const TRIP_ITEM_KINDS = ['flight', 'stay', 'activity', 'dining', 'packing'] as const;
@@ -863,6 +873,117 @@ export const ENTITIES = {
     label: () => 'brand voice',
     paths: ['/kouture/team', '/kouture/team/room'],
     uniqueBy: []
+  }),
+  'kouture.social_accounts': entity({
+    schema: 'kouture',
+    table: 'social_accounts',
+    row: z.object({
+      id,
+      platform: z.enum(SOCIAL_PLATFORMS),
+      externalId: z.string(),
+      username: z.string().nullable(),
+      followers: nullableNum,
+      postsCount: nullableNum,
+      lastSyncedAt: z.string().nullable(),
+      syncOk: z.boolean().nullable(),
+      syncMessage: z.string().nullable()
+    }),
+    input: z.object({
+      platform: z.enum(SOCIAL_PLATFORMS),
+      externalId: text(100),
+      username: optionalText(200),
+      followers: z
+        .number()
+        .int()
+        .min(0)
+        .nullish()
+        .transform((v) => v ?? null),
+      postsCount: z
+        .number()
+        .int()
+        .min(0)
+        .nullish()
+        .transform((v) => v ?? null),
+      lastSyncedAt: dateTime.nullish().transform((v) => v ?? null),
+      syncOk: z
+        .boolean()
+        .nullish()
+        .transform((v) => v ?? null),
+      syncMessage: optionalText(500)
+    }),
+    label: (r) => `${r.platform} account`,
+    paths: ['/kouture/social', '/kouture/team'],
+    uniqueBy: ['platform']
+  }),
+  'kouture.social_posts': entity({
+    schema: 'kouture',
+    table: 'social_posts',
+    row: z.object({
+      id,
+      platform: z.enum(SOCIAL_PLATFORMS),
+      externalId: z.string(),
+      postedAt: z.string(),
+      mediaType: z.enum(SOCIAL_MEDIA_TYPES),
+      caption: z.string().nullable(),
+      permalink: z.string().nullable(),
+      likes: num,
+      comments: num,
+      saves: nullableNum,
+      shares: nullableNum,
+      reach: nullableNum,
+      views: nullableNum
+    }),
+    input: z.object({
+      platform: z.enum(SOCIAL_PLATFORMS),
+      externalId: text(100),
+      postedAt: dateTime,
+      mediaType: z.enum(SOCIAL_MEDIA_TYPES).default('post'),
+      caption: optionalText(2200),
+      permalink: z
+        .string()
+        .regex(/^https:\/\//)
+        .nullish()
+        .transform((v) => v ?? null),
+      likes: count,
+      comments: count,
+      saves: optionalCount,
+      shares: optionalCount,
+      reach: optionalCount,
+      views: optionalCount
+    }),
+    label: (r) => `${r.platform} post`,
+    paths: ['/kouture/social'],
+    uniqueBy: ['platform', 'externalId']
+  }),
+  'kouture.social_followers': entity({
+    schema: 'kouture',
+    table: 'social_followers',
+    row: z.object({ id, platform: z.enum(SOCIAL_PLATFORMS), day: z.string(), followers: num }),
+    input: z.object({ platform: z.enum(SOCIAL_PLATFORMS), day: dateKey, followers: count }),
+    label: (r) => `${r.platform} followers`,
+    paths: ['/kouture/social'],
+    uniqueBy: ['platform', 'day']
+  }),
+  // Server-only: the encrypted connection. No page lists it.
+  'kouture.social_tokens': entity({
+    schema: 'kouture',
+    table: 'social_tokens',
+    row: z.object({
+      id,
+      platform: z.enum(['meta', 'tiktok']),
+      tokenCiphertext: z.string(),
+      pageId: z.string().nullable(),
+      instagramId: z.string().nullable()
+    }),
+    input: z.object({
+      platform: z.enum(['meta', 'tiktok']),
+      tokenCiphertext: z.string().min(20).max(4000),
+      pageId: optionalText(100),
+      instagramId: optionalText(100)
+    }),
+    label: () => 'social connection',
+    paths: ['/kouture/social'],
+    uniqueBy: ['platform']
   }),
   'kouture.sync_runs': entity({
     schema: 'kouture',

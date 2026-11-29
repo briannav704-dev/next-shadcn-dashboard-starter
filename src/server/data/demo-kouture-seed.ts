@@ -264,7 +264,98 @@ export function seedKoutureTables(opts: {
     }
   ];
 
+  const captions = [
+    'Chrome french for the holidays ✨',
+    'Soft glam nude set 💅 Book via the link in bio',
+    'Before & after: fresh fill on these almonds',
+    'Cat-eye magnetic gel, mesmerizing ✨',
+    'Short & sweet structured gel mani',
+    'Valentine’s sets preview 💗',
+    'Milky white with gold foil',
+    'Ombre coffin set, ask for “sunset”',
+    'Tiny hearts on a sheer base 💕',
+    'How to keep your set lasting 3 weeks'
+  ];
+  const posts: DemoRow[] = [];
+  for (let i = 0; i < 22; i++) {
+    const daysAgo = 2 + i * 3 + Math.floor(rand() * 2);
+    const reel = i % 3 === 0;
+    const base = reel ? 70 : i % 3 === 1 ? 45 : 30;
+    const likes = Math.round(base * (0.7 + rand() * 0.8));
+    posts.push({
+      id: id('sp'),
+      platform: 'instagram',
+      externalId: `demo-ig-${i}`,
+      postedAt: at(addDays(today, -daysAgo), 18),
+      mediaType: reel ? 'reel' : i % 3 === 1 ? 'carousel' : 'post',
+      caption: captions[i % captions.length],
+      permalink: null,
+      likes,
+      comments: Math.round(likes * 0.08),
+      saves: Math.round(likes * (reel ? 0.3 : 0.15)),
+      shares: Math.round(likes * (reel ? 0.12 : 0.04)),
+      reach: likes * 9,
+      views: likes * (reel ? 30 : 12)
+    });
+  }
+  for (let i = 0; i < 8; i++) {
+    const likes = Math.round(6 + rand() * 10);
+    posts.push({
+      id: id('sp'),
+      platform: 'facebook',
+      externalId: `demo-fb-${i}`,
+      postedAt: at(addDays(today, -(4 + i * 8)), 12),
+      mediaType: 'post',
+      caption: captions[(i + 3) % captions.length],
+      permalink: null,
+      likes,
+      comments: Math.round(likes * 0.2),
+      saves: null,
+      shares: Math.round(likes * 0.1),
+      reach: null,
+      views: null
+    });
+  }
+  const followers: DemoRow[] = [];
+  for (let week = 12; week >= 0; week--) {
+    followers.push(
+      {
+        id: id('sf'),
+        platform: 'instagram',
+        day: addDays(today, -week * 7),
+        followers: 1240 - week * 9
+      },
+      { id: id('sf'), platform: 'facebook', day: addDays(today, -week * 7), followers: 310 - week }
+    );
+  }
+
   return {
+    'kouture.social_accounts': [
+      {
+        id: id('sa'),
+        platform: 'instagram',
+        externalId: 'demo-ig',
+        username: 'kouturenailbar',
+        followers: 1240,
+        postsCount: 186,
+        lastSyncedAt: at(today, 7),
+        syncOk: true,
+        syncMessage: null
+      },
+      {
+        id: id('sa'),
+        platform: 'facebook',
+        externalId: 'demo-fb',
+        username: 'Kouture Nail Bar',
+        followers: 310,
+        postsCount: null,
+        lastSyncedAt: at(today, 7),
+        syncOk: true,
+        syncMessage: null
+      }
+    ],
+    'kouture.social_posts': posts,
+    'kouture.social_followers': followers,
     'kouture.services': services,
     'kouture.clients': clients,
     'kouture.client_notes': notes,

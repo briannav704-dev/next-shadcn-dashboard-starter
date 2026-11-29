@@ -3,6 +3,7 @@ import 'server-only';
 import { BUSINESS } from '@/config/business';
 import { loadBusiness } from '@/features/kouture/server/load-business';
 import { calendarFeedSource } from '@/features/kouture/server/nailzy-sync';
+import { syncSocialForOwner } from '@/features/social/server/sync';
 import { dayKey } from '@/lib/dates';
 import type { AgentKey } from '@/server/data/types';
 import { readEnv } from '@/server/env';
@@ -16,14 +17,32 @@ const HISTORY_DAYS = 400;
 export async function loadTeamSnapshot(session: OwnerSession, now: Date): Promise<TeamSnapshot> {
   const { entities, core } = session.repos;
   const since = new Date(now.getTime() - HISTORY_DAYS * 86_400_000).toISOString();
-  const [business, inventory, marketing, taxPayments, runs, pending] = await Promise.all([
-    loadBusiness(session, since),
-    entities('kouture.inventory_items').list({ eq: { archived: false } }),
-    entities('kouture.marketing_items').list(),
-    entities('kouture.tax_payments').list(),
-    entities('kouture.sync_runs').list({ order: [{ field: 'ranAt', ascending: false }], limit: 1 }),
-    core.countPendingApprovals()
-  ]);
+  const [business, inventory, marketing, taxPayments, runs, pending, accounts, posts, followers] =
+    await Promise.all([
+      loadBusiness(session, since),
+      entities('kouture.inventory_items').list({ eq: { archived: false } }),
+      entities('kouture.marketing_items').list(),
+      entities('kouture.tax_payments').list(),
+      entities('kouture.sync_runs').list({
+        order: [{ field: 'ranAt', ascending: false }],
+        limit: 1
+      }),
+      core.countPendingApprovals(),
+      entities('kouture.social_accounts')
+        .list()
+        .catch(() => []),
+      entities('kouture.social_posts')
+        .list({ order: [{ field: 'postedAt', ascending: false }], limit: 120 })
+        .catch(() => []),
+      entities('kouture.social_followers')
+        .list({
+          range: {
+            field: 'day',
+            gte: dayKey(new Date(now.getTime() - 120 * 86_400_000), session.profile.timezone)
+          }
+        })
+        .catch(() => [])
+    ]);
   return {
     now,
     timeZone: session.profile.timezone,
@@ -39,7 +58,8 @@ export async function loadTeamSnapshot(session: OwnerSession, now: Date): Promis
       lastRun: runs[0] ? { ranAt: runs[0].ranAt, ok: runs[0].ok } : null
     },
     pendingApprovals: pending,
-    bookingUrl: readEnv().NAILZY_BOOKING_URL ?? BUSINESS.nailzyBookingUrl
+    bookingUrl: readEnv().NAILZY_BOOKING_URL ?? BUSINESS.nailzyBookingUrl,
+    social: { accounts, posts, followers }
   };
 }
 
@@ -57,6 +77,10 @@ export async function runTeamForOwner(
   const now = opts.now ?? new Date();
   const { team } = session.repos;
   const tz = session.profile.timezone;
+  // Fresh numbers for Linda first; a social hiccup never stops the team's run.
+  await syncSocialForOwner(session, { force: false, now }).catch((error: unknown) =>
+    console.error('[social sync]', error)
+  );
   const [snapshot, openTasks, recentMessages] = await Promise.all([
     loadTeamSnapshot(session, now),
     team.listTasks({ status: 'open' }),
