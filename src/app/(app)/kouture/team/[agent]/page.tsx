@@ -10,6 +10,7 @@ import { ACTION_LABEL } from '@/features/core/lib/labels';
 import { AGENTS, isAgentKey } from '@/features/team/agents';
 import { AgentChat, SeverityPill, TaskActions } from '@/features/team/components/team-controls';
 import { TeamUpdateNeeded } from '@/features/team/components/update-needed';
+import { aiEnabled } from '@/server/ai';
 import { isAppError } from '@/server/errors';
 import { requireOwnerPage } from '@/server/session';
 
@@ -26,6 +27,7 @@ export default async function AgentPage({ params }: PageProps) {
   const agent = AGENTS[key];
   const Icon = Icons[agent.icon];
   const { repos, profile } = await requireOwnerPage();
+  const aiOn = aiEnabled();
   const loaded = await Promise.all([
     repos.team.listTasks({ status: 'open', agentKey: key }),
     repos.team.listTasks({ agentKey: key, limit: 40 }),
@@ -63,13 +65,17 @@ export default async function AgentPage({ params }: PageProps) {
     >
       <div className='grid gap-5 lg:grid-cols-12'>
         <div className='lg:col-span-7'>
-          <SectionCard title={`Chat with ${agent.name}`} eyebrow='Quick answers · AI brain off'>
+          <SectionCard
+            title={`Chat with ${agent.name}`}
+            eyebrow={aiOn ? 'AI brain on' : 'Quick answers · AI brain off'}
+          >
             <AgentChat
               scope={{ kind: 'team', agent: key }}
               agentName={agent.name}
               messages={messages.toReversed()}
               quickAsks={agent.quickAsks}
               timeZone={profile.timezone}
+              aiOn={aiOn}
             />
           </SectionCard>
         </div>

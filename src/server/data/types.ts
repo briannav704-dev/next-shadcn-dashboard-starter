@@ -191,8 +191,12 @@ export type AgentMessage = {
   author: 'agent' | 'owner';
   kind: 'briefing' | 'note' | 'reply';
   body: string;
+  /** 'direct' is the owner's 1:1 chat with an agent; 'room' is the shared team room. */
+  thread: AgentThread;
   createdAt: string;
 };
+
+export type AgentThread = 'direct' | 'room';
 
 export type AgentFiling =
   | {
@@ -204,7 +208,12 @@ export type AgentFiling =
       href?: string | null;
     }
   | { kind: 'resolve'; sourceKey: string }
-  | { kind: 'message'; messageKind: 'briefing' | 'note' | 'reply'; body: string }
+  | {
+      kind: 'message';
+      messageKind: 'briefing' | 'note' | 'reply';
+      body: string;
+      thread?: AgentThread;
+    }
   | {
       kind: 'approval';
       sourceKey: string;
@@ -246,7 +255,7 @@ export interface CoreRepository {
 }
 
 export type AssistantTask = Omit<AgentTask, 'agentKey'>;
-export type AssistantMessage = Omit<AgentMessage, 'agentKey' | 'author'> & {
+export type AssistantMessage = Omit<AgentMessage, 'agentKey' | 'author' | 'thread'> & {
   author: 'assistant' | 'owner';
 };
 export type AssistantFiling = Exclude<AgentFiling, { kind: 'approval' }>;
@@ -268,11 +277,16 @@ export interface TeamRepository {
     limit?: number;
   }): Promise<AgentTask[]>;
   /** Newest first. */
-  listMessages(filter: { agentKey?: AgentKey; limit: number }): Promise<AgentMessage[]>;
+  /** Newest first. `thread` defaults to the direct chats. */
+  listMessages(filter: {
+    agentKey?: AgentKey;
+    thread?: AgentThread;
+    limit: number;
+  }): Promise<AgentMessage[]>;
   /** Agents write only through here, so every change is attributed to the agent. */
   file(agentKey: AgentKey, filing: AgentFiling): Promise<void>;
   setTaskStatus(id: string, status: AgentTaskStatus): Promise<void>;
-  postOwnerMessage(agentKey: AgentKey, body: string): Promise<void>;
+  postOwnerMessage(agentKey: AgentKey, body: string, thread?: AgentThread): Promise<void>;
 }
 
 export type Repositories = {

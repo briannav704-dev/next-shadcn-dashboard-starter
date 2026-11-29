@@ -4,12 +4,15 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { type ActionResult, runAction } from '@/server/action-result';
+import { aiEnabled } from '@/server/ai';
 import { AGENT_KEYS } from '@/server/data/types';
+import { AppError } from '@/server/errors';
 import { requireOwnerAction } from '@/server/session';
 
 import { AGENTS } from '../agents';
 import { quickAnswer } from '../rules';
 
+import { agentReply, assertUnderDailyCap, roomMeeting } from './brain';
 import { type TeamRunResult, runTeamForOwner } from './run-team';
 
 const agentKey = z.enum(AGENT_KEYS);
@@ -77,19 +80,60 @@ const noteSchema = z.object({
   body: z.string().trim().min(1, 'Write a message first.').max(2000, 'That’s a bit long.')
 });
 
-/** Saves the owner's note to an agent. Free-form replies need the AI brain. */
+/** The owner's message to one agent. With the AI brain on, the agent answers it. */
 export async function sendAgentNoteAction(
   input: z.infer<typeof noteSchema>
 ): Promise<ActionResult> {
   return runAction(noteSchema, input, async ({ agent, body }) => {
-    const { repos } = await requireOwnerAction();
+    const session = await requireOwnerAction();
+    const { repos } = session;
+    if (!aiEnabled()) {
+      await repos.team.postOwnerMessage(agent, body);
+      await repos.team.file(agent, {
+        kind: 'message',
+        messageKind: 'reply',
+        body: 'Noted. I’ve saved this for when my AI brain is switched on; until then I answer the quick questions above and keep running my daily checks.'
+      });
+      refresh(agent);
+      return undefined;
+    }
+    await assertUnderDailyCap(session, new Date());
     await repos.team.postOwnerMessage(agent, body);
-    await repos.team.file(agent, {
-      kind: 'message',
-      messageKind: 'reply',
-      body: 'Noted. I’ve saved this for when my AI brain is switched on; until then I answer the quick questions above and keep running my daily checks.'
-    });
     refresh(agent);
+    const reply = await agentReply(session, agent);
+    await repos.team.file(agent, { kind: 'message', messageKind: 'reply', body: reply });
+    refresh(agent);
+    return undefined;
+  });
+}
+
+const roomSchema = z.object({
+  body: z.string().trim().min(1, 'Write a question first.').max(2000, 'That’s a bit long.')
+});
+
+/** The owner's question to the whole team; the agents it concerns discuss it. */
+export async function askTeamRoomAction(input: z.infer<typeof roomSchema>): Promise<ActionResult> {
+  return runAction(roomSchema, input, async ({ body }) => {
+    if (!aiEnabled()) {
+      throw new AppError(
+        'INVALID',
+        'The team room needs the AI brain. Add your Claude key to turn it on.'
+      );
+    }
+    const session = await requireOwnerAction();
+    await assertUnderDailyCap(session, new Date());
+    await session.repos.team.postOwnerMessage('ceo', body, 'room');
+    revalidatePath('/kouture/team/room');
+    const meeting = await roomMeeting(session, body);
+    for (const m of meeting) {
+      await session.repos.team.file(m.agent, {
+        kind: 'message',
+        messageKind: 'reply',
+        body: m.text,
+        thread: 'room'
+      });
+    }
+    revalidatePath('/kouture/team/room');
     return undefined;
   });
 }

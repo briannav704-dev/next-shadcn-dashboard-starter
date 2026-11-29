@@ -851,6 +851,19 @@ export const ENTITIES = {
     paths: ['/kouture/email'],
     uniqueBy: []
   }),
+  'kouture.brand_voice': entity({
+    schema: 'kouture',
+    table: 'brand_voice',
+    row: z.object({
+      id,
+      description: z.string().nullable(),
+      examples: z.string().nullable()
+    }),
+    input: z.object({ description: optionalText(1000), examples: optionalText(6000) }),
+    label: () => 'brand voice',
+    paths: ['/kouture/team', '/kouture/team/room'],
+    uniqueBy: []
+  }),
   'kouture.sync_runs': entity({
     schema: 'kouture',
     table: 'sync_runs',

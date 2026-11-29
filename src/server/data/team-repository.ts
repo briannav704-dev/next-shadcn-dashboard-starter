@@ -16,14 +16,14 @@ import type {
 type PgError = { message: string; code?: string } | null;
 
 // Table or function not found: the AI team migration hasn't been run yet.
-const MISSING = new Set(['42P01', '42883', 'PGRST202', 'PGRST205']);
+const MISSING = new Set(['42P01', '42703', '42883', 'PGRST202', 'PGRST204', 'PGRST205']);
 
 function fail(error: PgError, what: string): never {
   if (error?.code === '42501') throw new AppError('FORBIDDEN', `Not allowed to ${what}.`);
   if (error?.code && MISSING.has(error.code)) {
     throw new AppError(
       'INVALID',
-      'Your database needs the AI team update. Paste supabase/migrations/20261128000001_ai_team.sql into the Supabase SQL Editor and run it once.'
+      'Your database needs an update. Paste supabase/update.sql into the Supabase SQL Editor and run it once.'
     );
   }
   throw new AppError('UPSTREAM', `Failed to ${what}`, { cause: error });
@@ -78,7 +78,14 @@ export function filingPayload(filing: AgentFiling): {
     case 'resolve':
       return { kind: 'resolve', data: { sourceKey: filing.sourceKey } };
     case 'message':
-      return { kind: 'message', data: { kind: filing.messageKind, body: filing.body } };
+      return {
+        kind: 'message',
+        data: {
+          kind: filing.messageKind,
+          body: filing.body,
+          ...(filing.thread && filing.thread !== 'direct' ? { thread: filing.thread } : {})
+        }
+      };
     case 'approval':
       return {
         kind: 'approval',
@@ -109,10 +116,11 @@ export function createSupabaseTeamRepository(db: SupabaseServerClient): TeamRepo
       if (error) fail(error, 'load the team’s tasks');
       return ((data ?? []) as TaskRow[]).map(toTask);
     },
-    async listMessages({ agentKey, limit }) {
+    async listMessages({ agentKey, thread = 'direct', limit }) {
       let q = kouture
         .from('agent_messages')
-        .select('id, agent_key, author, kind, body, created_at')
+        .select('id, agent_key, author, kind, body, thread, created_at')
+        .eq('thread', thread)
         .order('created_at', { ascending: false })
         .limit(limit);
       if (agentKey) q = q.eq('agent_key', agentKey);
@@ -125,6 +133,7 @@ export function createSupabaseTeamRepository(db: SupabaseServerClient): TeamRepo
           author: AgentMessage['author'];
           kind: AgentMessage['kind'];
           body: string;
+          thread: AgentMessage['thread'];
           created_at: string;
         }[]
       ).map((r) => ({
@@ -133,6 +142,7 @@ export function createSupabaseTeamRepository(db: SupabaseServerClient): TeamRepo
         author: r.author,
         kind: r.kind,
         body: r.body,
+        thread: r.thread,
         createdAt: r.created_at
       }));
     },
@@ -156,10 +166,14 @@ export function createSupabaseTeamRepository(db: SupabaseServerClient): TeamRepo
       if (error) fail(error, 'update that task');
       if (count === 0) throw new AppError('NOT_FOUND', 'That task no longer exists.');
     },
-    async postOwnerMessage(agentKey, body) {
-      const { error } = await kouture
-        .from('agent_messages')
-        .insert({ agent_key: agentKey, author: 'owner', kind: 'note', body });
+    async postOwnerMessage(agentKey, body, thread = 'direct') {
+      const { error } = await kouture.from('agent_messages').insert({
+        agent_key: agentKey,
+        author: 'owner',
+        kind: 'note',
+        body,
+        ...(thread === 'direct' ? {} : { thread })
+      });
       if (error) fail(error, 'send your message');
     }
   };
@@ -242,7 +256,7 @@ function failAssistant(error: PgError, what: string): never {
   if (error?.code && MISSING.has(error.code)) {
     throw new AppError(
       'INVALID',
-      'Your database needs the personal assistant update. Paste supabase/migrations/20261129000001_personal_assistant.sql into the Supabase SQL Editor and run it once.'
+      'Your database needs an update. Paste supabase/update.sql into the Supabase SQL Editor and run it once.'
     );
   }
   fail(error, what);

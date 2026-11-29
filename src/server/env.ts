@@ -24,6 +24,11 @@ const fields = {
   NAILZY_CALENDAR_URL: z
     .string()
     .regex(/^(https|webcal):\/\/\S+$/i, 'must be the https or webcal calendar address'),
+  // Optional AI brain (Claude API). Secret: set in Vercel only.
+  ANTHROPIC_API_KEY: z
+    .string()
+    .regex(/^sk-ant-[A-Za-z0-9_-]{20,}$/, 'must be a Claude API key (starts with sk-ant-)'),
+  AI_MODEL: z.enum(['haiku', 'opus']),
   // Optional texting through Twilio. Secrets: set in Vercel only.
   TWILIO_ACCOUNT_SID: z
     .string()
@@ -61,7 +66,7 @@ export type EnvProblem = { name: FieldName; problem: string };
 function raw(name: FieldName): string | undefined {
   const value = process.env[name]?.trim();
   if (!value) return undefined;
-  return name === 'OWNER_EMAIL' ? value.toLowerCase() : value;
+  return name === 'OWNER_EMAIL' || name === 'AI_MODEL' ? value.toLowerCase() : value;
 }
 
 function parse(): { env: Env; problems: EnvProblem[] } {

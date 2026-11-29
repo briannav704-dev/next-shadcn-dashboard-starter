@@ -8,8 +8,8 @@ export function TeamUpdateNeeded() {
       <SectionCard title='Add the team to your database' eyebrow='About 1 minute'>
         <ol className='text-muted-foreground list-decimal space-y-2 pl-5 text-sm leading-relaxed'>
           <li>
-            On GitHub, open <strong>supabase/migrations/20261128000001_ai_team.sql</strong> in your
-            project and tap <strong>Copy raw file</strong>.
+            On GitHub, open <strong>supabase/update.sql</strong> in your project and tap{' '}
+            <strong>Copy raw file</strong>.
           </li>
           <li>
             In Supabase, go to <strong>SQL Editor → New query</strong>, paste, and tap{' '}

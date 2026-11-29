@@ -44,4 +44,16 @@ describe('environment settings', () => {
       expect(getAppMode()).toBe('unconfigured');
     }
   });
+
+  it('checks the Claude key shape without ever needing it', () => {
+    setEnv({ url: 'https://abc.supabase.co', key: jwt('anon'), email: 'o@example.com' });
+    expect(readEnv().ANTHROPIC_API_KEY).toBeUndefined();
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-proj-notaclaudekey1234567890');
+    expect(envProblems().map((p) => p.name)).toEqual(['ANTHROPIC_API_KEY']);
+    vi.stubEnv('ANTHROPIC_API_KEY', ' sk-ant-api03-abcdefghijklmnopqrstuvwxyz_0123 ');
+    vi.stubEnv('AI_MODEL', 'Opus');
+    expect(envProblems()).toEqual([]);
+    expect(readEnv()).toMatchObject({ AI_MODEL: 'opus' });
+    expect(getAppMode()).toBe('supabase');
+  });
 });
