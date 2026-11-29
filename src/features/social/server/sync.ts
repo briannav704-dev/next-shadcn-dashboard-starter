@@ -4,11 +4,23 @@ import { dayKey } from '@/lib/dates';
 import { readEnv } from '@/server/env';
 import { isAppError } from '@/server/errors';
 import { open, seal } from '@/server/secret-box';
+import type { RowOf } from '@/server/entities/definitions';
 import type { OwnerSession } from '@/server/session';
 
-import { type MetaApp, type PlatformPull, exchangeCode, pullFacebook, pullInstagram } from './meta';
+import { type InstagramApp, exchangeInstagramCode, refreshInstagramToken } from './instagram-login';
+import {
+  type GraphAuth,
+  type MetaApp,
+  type PlatformPull,
+  exchangeCode,
+  pullFacebook,
+  pullInstagram
+} from './meta';
 
 const TOKEN_PURPOSE = 'meta-page-token';
+const INSTAGRAM_PURPOSE = 'instagram-token';
+// Instagram Login tokens last 60 days; refresh once they're 10 days old.
+const REFRESH_WHEN_LEFT_MS = 50 * 86_400_000;
 const MIN_GAP_MS = 3 * 3_600_000;
 
 export function metaApp(): MetaApp | null {
@@ -19,6 +31,31 @@ export function metaApp(): MetaApp | null {
     appSecret: env.META_APP_SECRET,
     configId: env.META_LOGIN_CONFIG_ID
   };
+}
+
+export function instagramApp(): InstagramApp | null {
+  const env = readEnv();
+  if (!env.INSTAGRAM_APP_ID || !env.INSTAGRAM_APP_SECRET) return null;
+  return { appId: env.INSTAGRAM_APP_ID, appSecret: env.INSTAGRAM_APP_SECRET };
+}
+
+/** Finishes the Instagram-only login: stores the encrypted 60-day token, then pulls stats. */
+export async function connectInstagram(
+  session: OwnerSession,
+  code: string,
+  redirectUri: string
+): Promise<SocialSyncResult> {
+  const app = instagramApp();
+  if (!app) throw new Error('Instagram app is not configured');
+  const { token, userId, expiresAt } = await exchangeInstagramCode(app, code, redirectUri);
+  await session.repos.entities('kouture.social_tokens').upsert({
+    platform: 'instagram',
+    tokenCiphertext: seal(token, app.appSecret, INSTAGRAM_PURPOSE),
+    pageId: null,
+    instagramId: userId,
+    expiresAt
+  });
+  return syncSocialForOwner(session, { force: true });
 }
 
 /** Finishes the Facebook login: stores the encrypted page token, then pulls the first stats. */
@@ -39,10 +76,10 @@ export async function connectMeta(
   return syncSocialForOwner(session, { force: true });
 }
 
-export async function disconnectMeta(session: OwnerSession): Promise<void> {
+export async function disconnectSocial(session: OwnerSession): Promise<void> {
   const { entities } = session.repos;
   const [tokens, accounts] = await Promise.all([
-    entities('kouture.social_tokens').list({ eq: { platform: 'meta' } }),
+    entities('kouture.social_tokens').list(),
     entities('kouture.social_accounts').list()
   ]);
   for (const t of tokens) await entities('kouture.social_tokens').remove(t.id);
@@ -69,9 +106,12 @@ export async function syncSocialForOwner(
   const { entities } = session.repos;
   // The preview keeps its sample numbers; there's nothing to pull.
   if (session.mode === 'demo') return { status: 'skipped' };
-  const app = metaApp();
-  const [token] = await entities('kouture.social_tokens').list({ eq: { platform: 'meta' } });
-  if (!app || !token) return { status: 'not_connected' };
+  const tokens = await entities('kouture.social_tokens').list();
+  const meta = metaApp();
+  const ig = instagramApp();
+  const metaToken = meta ? tokens.find((t) => t.platform === 'meta') : undefined;
+  const igToken = ig ? tokens.find((t) => t.platform === 'instagram') : undefined;
+  if (!metaToken && !igToken) return { status: 'not_connected' };
 
   const accounts = await entities('kouture.social_accounts').list();
   const lastSync = accounts
@@ -82,18 +122,44 @@ export async function syncSocialForOwner(
     return { status: 'skipped' };
   }
 
-  const auth = {
-    token: open(token.tokenCiphertext, app.appSecret, TOKEN_PURPOSE),
-    appSecret: app.appSecret
-  };
-  const jobs: { platform: 'instagram' | 'facebook'; pull: () => Promise<PlatformPull> }[] = [];
-  if (token.instagramId) {
-    const id = token.instagramId;
-    jobs.push({ platform: 'instagram', pull: () => pullInstagram(id, auth) });
+  const jobs: {
+    platform: 'instagram' | 'facebook';
+    externalId: string | null;
+    pull: () => Promise<PlatformPull>;
+  }[] = [];
+  if (igToken && ig) {
+    const userId = igToken.instagramId;
+    jobs.push({
+      platform: 'instagram',
+      externalId: userId,
+      pull: async () => {
+        const auth = await instagramAuth(session, igToken, ig, now);
+        const result = await pullInstagram('me', auth);
+        return { ...result, account: { ...result.account, externalId: userId ?? 'me' } };
+      }
+    });
   }
-  if (token.pageId) {
-    const id = token.pageId;
-    jobs.push({ platform: 'facebook', pull: () => pullFacebook(id, auth) });
+  if (metaToken && meta) {
+    const auth: GraphAuth = {
+      token: open(metaToken.tokenCiphertext, meta.appSecret, TOKEN_PURPOSE),
+      appSecret: meta.appSecret
+    };
+    const { instagramId, pageId } = metaToken;
+    // An Instagram Login connection wins; the Page route is the fallback.
+    if (instagramId && !igToken) {
+      jobs.push({
+        platform: 'instagram',
+        externalId: instagramId,
+        pull: () => pullInstagram(instagramId, auth)
+      });
+    }
+    if (pageId) {
+      jobs.push({
+        platform: 'facebook',
+        externalId: pageId,
+        pull: () => pullFacebook(pageId, auth)
+      });
+    }
   }
 
   let posts = 0;
@@ -130,10 +196,7 @@ export async function syncSocialForOwner(
       problems.push(message);
       await entities('kouture.social_accounts').upsert({
         platform: job.platform,
-        externalId:
-          existing?.externalId ??
-          (job.platform === 'instagram' ? token.instagramId : token.pageId) ??
-          'unknown',
+        externalId: existing?.externalId ?? job.externalId ?? 'unknown',
         username: existing?.username ?? null,
         followers: existing?.followers ?? null,
         postsCount: existing?.postsCount ?? null,
@@ -144,4 +207,33 @@ export async function syncSocialForOwner(
     }
   }
   return { status: 'synced', posts, problems };
+}
+
+/** Decrypts the Instagram token, refreshing it (and saving the new one) when it's getting old. */
+async function instagramAuth(
+  session: OwnerSession,
+  token: RowOf<'kouture.social_tokens'>,
+  app: InstagramApp,
+  now: Date
+): Promise<GraphAuth> {
+  let plain = open(token.tokenCiphertext, app.appSecret, INSTAGRAM_PURPOSE);
+  const left = token.expiresAt ? Date.parse(token.expiresAt) - now.getTime() : 0;
+  if (left < REFRESH_WHEN_LEFT_MS) {
+    try {
+      const fresh = await refreshInstagramToken(plain, app.appSecret);
+      plain = fresh.token;
+      await session.repos.entities('kouture.social_tokens').upsert({
+        platform: 'instagram',
+        tokenCiphertext: seal(fresh.token, app.appSecret, INSTAGRAM_PURPOSE),
+        pageId: null,
+        instagramId: token.instagramId,
+        expiresAt: fresh.expiresAt
+      });
+    } catch (error) {
+      // A token under a day old can't be refreshed yet; the current one still works.
+      if (left <= 0) throw error;
+      console.warn('[instagram refresh]', error);
+    }
+  }
+  return { token: plain, appSecret: app.appSecret, host: 'instagram' };
 }

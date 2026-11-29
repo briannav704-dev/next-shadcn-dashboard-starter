@@ -7,12 +7,12 @@ import { toast } from 'sonner';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 
-import { disconnectMetaAction, syncSocialAction } from '../server/actions';
+import { disconnectSocialAction, syncSocialAction } from '../server/actions';
 
 const STATUS_MESSAGE: Record<string, { ok: boolean; text: string }> = {
   connected: {
     ok: true,
-    text: 'Instagram and Facebook are connected. Linda is reading your numbers.'
+    text: 'Connected. Linda is reading your numbers.'
   },
   partial: {
     ok: false,
@@ -22,10 +22,10 @@ const STATUS_MESSAGE: Record<string, { ok: boolean; text: string }> = {
   expired: { ok: false, text: 'That took too long. Tap Connect to try again.' },
   no_page: {
     ok: false,
-    text: 'No Facebook Page came through. Reconnect and tick your salon’s Page and Instagram account.'
+    text: 'No Facebook Page came through. Use “Connect Instagram” instead; it doesn’t need a Page.'
   },
   failed: { ok: false, text: 'Couldn’t finish connecting. Try again, or check the setup steps.' },
-  not_set_up: { ok: false, text: 'The Meta app isn’t set up in Vercel yet.' }
+  not_set_up: { ok: false, text: 'That connection isn’t set up in Vercel yet.' }
 };
 
 /** Shows the outcome of the Facebook login once, then tidies the address bar. */
@@ -41,18 +41,31 @@ export function ConnectStatusToast({ status }: { status: string | null }) {
   return null;
 }
 
-export function ConnectMetaButton({ reconnect = false }: { reconnect?: boolean }) {
-  // A full-page GET: the route redirects to Facebook, which client navigation can't follow.
+/** A full-page GET: the route redirects to Instagram or Facebook, which client navigation can't follow. */
+export function ConnectButton({
+  via,
+  reconnect = false,
+  secondary = false
+}: {
+  via: 'instagram' | 'meta';
+  reconnect?: boolean;
+  secondary?: boolean;
+}) {
+  const label = reconnect
+    ? 'Reconnect'
+    : via === 'instagram'
+      ? 'Connect Instagram'
+      : 'Connect with a Facebook Page';
   return (
-    <form action='/api/social/meta/start' method='get'>
+    <form action={`/api/social/${via}/start`} method='get'>
       <Button
         type='submit'
-        size={reconnect ? 'sm' : 'lg'}
-        variant={reconnect ? 'outline' : 'default'}
+        size={reconnect || secondary ? 'sm' : 'lg'}
+        variant={reconnect || secondary ? 'outline' : 'default'}
         className='rounded-full'
       >
         <Icons.social className='size-4' aria-hidden />
-        {reconnect ? 'Reconnect' : 'Connect Instagram & Facebook'}
+        {label}
       </Button>
     </form>
   );
@@ -95,7 +108,7 @@ export function DisconnectMetaButton() {
         if (!window.confirm('Disconnect Instagram and Facebook? Past numbers stay in the app.'))
           return;
         startTransition(async () => {
-          const result = await disconnectMetaAction();
+          const result = await disconnectSocialAction();
           if (result.ok) toast.success('Disconnected');
           else toast.error(result.error);
         });

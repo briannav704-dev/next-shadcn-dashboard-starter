@@ -149,6 +149,26 @@ The app stays in Meta's development mode, which is all you need for your own
 accounts: no Meta review. The connection is stored encrypted and only the app
 server can read it. To stop, tap **Disconnect** on the Social planner.
 
+**No Facebook Page? Connect Instagram on its own** (most salons do this):
+
+1. **Database:** paste `supabase/update.sql` into Supabase → SQL Editor → **Run**.
+2. In your Meta app (developers.facebook.com → My Apps → Kouture Life OS), tap
+   **Add Product → Instagram → Set up**, then open **API setup with Instagram
+   business login**.
+3. **Generate access tokens → Add account:** log in as your salon's Instagram.
+   This gives your account access to the app (you don't need to copy the token).
+4. **Set up Instagram business login → Business login settings → OAuth redirect
+   URIs:** `https://next-shadcn-dashboard-starter-kappa.vercel.app/api/social/instagram/callback`
+   → **Save**.
+5. Copy the **Instagram app ID** and **Instagram app secret** shown on that page
+   (they're different from the Facebook App ID).
+6. **Vercel:** add `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` (mark
+   **Sensitive**), then **Redeploy**.
+7. In the app: **Social planner → Connect Instagram**, log in, and allow access.
+
+The Instagram connection lasts 60 days and the app renews it automatically as
+long as the team runs at least once a month.
+
 TikTok comes later: TikTok reviews every app first (a few days to two weeks).
 
 ## Optional, later: automatic texts (Twilio)

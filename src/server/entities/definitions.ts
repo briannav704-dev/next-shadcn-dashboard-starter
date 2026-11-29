@@ -57,6 +57,8 @@ export const EVENT_CATEGORIES = [
   'other'
 ] as const;
 export const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'tiktok'] as const;
+/** How a connection was made: Facebook Login (Page + Instagram) or Instagram Login. */
+export const SOCIAL_LOGINS = ['meta', 'instagram', 'tiktok'] as const;
 export const SOCIAL_MEDIA_TYPES = ['post', 'carousel', 'reel', 'video', 'story'] as const;
 const count = z.number().int().min(0).default(0);
 const optionalCount = z
@@ -970,16 +972,18 @@ export const ENTITIES = {
     table: 'social_tokens',
     row: z.object({
       id,
-      platform: z.enum(['meta', 'tiktok']),
+      platform: z.enum(SOCIAL_LOGINS),
       tokenCiphertext: z.string(),
       pageId: z.string().nullable(),
-      instagramId: z.string().nullable()
+      instagramId: z.string().nullable(),
+      expiresAt: z.string().nullable()
     }),
     input: z.object({
-      platform: z.enum(['meta', 'tiktok']),
+      platform: z.enum(SOCIAL_LOGINS),
       tokenCiphertext: z.string().min(20).max(4000),
       pageId: optionalText(100),
-      instagramId: optionalText(100)
+      instagramId: optionalText(100),
+      expiresAt: dateTime.nullish().transform((v) => v ?? null)
     }),
     label: () => 'social connection',
     paths: ['/kouture/social'],

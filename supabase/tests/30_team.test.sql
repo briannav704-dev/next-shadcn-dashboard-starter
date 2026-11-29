@@ -175,6 +175,8 @@ do $$ begin
   insert into kouture.social_accounts (platform, external_id, username, followers) values ('instagram', '1784', 'kouture', 1200);
   insert into kouture.social_posts (platform, external_id, posted_at, likes) values ('instagram', 'm1', now(), 40);
   insert into kouture.social_tokens (platform, token_ciphertext) values ('meta', 'v1.sealed-token-not-plaintext');
+  insert into kouture.social_tokens (platform, token_ciphertext, instagram_id, expires_at)
+    values ('instagram', 'v1.sealed-instagram-token', '17841', now() + interval '60 days');
 end $$;
 reset role;
 set role kouture_agent;

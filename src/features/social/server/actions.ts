@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { type ActionResult, runAction } from '@/server/action-result';
 import { requireOwnerAction } from '@/server/session';
 
-import { type SocialSyncResult, disconnectMeta, syncSocialForOwner } from './sync';
+import { type SocialSyncResult, disconnectSocial, syncSocialForOwner } from './sync';
 
 function refresh() {
   revalidatePath('/kouture/social');
@@ -22,10 +22,10 @@ export async function syncSocialAction(): Promise<ActionResult<SocialSyncResult>
   });
 }
 
-export async function disconnectMetaAction(): Promise<ActionResult> {
+export async function disconnectSocialAction(): Promise<ActionResult> {
   return runAction(z.undefined(), undefined, async () => {
     const session = await requireOwnerAction();
-    await disconnectMeta(session);
+    await disconnectSocial(session);
     refresh();
     return undefined;
   });
