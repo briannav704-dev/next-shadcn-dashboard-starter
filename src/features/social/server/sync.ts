@@ -2,7 +2,7 @@ import 'server-only';
 
 import { dayKey } from '@/lib/dates';
 import { readEnv } from '@/server/env';
-import { isAppError } from '@/server/errors';
+import { AppError, isAppError } from '@/server/errors';
 import { open, seal } from '@/server/secret-box';
 import type { RowOf } from '@/server/entities/definitions';
 import type { OwnerSession } from '@/server/session';
@@ -13,6 +13,7 @@ import {
   type MetaApp,
   type PlatformPull,
   exchangeCode,
+  graph,
   pullFacebook,
   pullInstagram
 } from './meta';
@@ -39,6 +40,88 @@ export function instagramApp(): InstagramApp | null {
   return { appId: env.INSTAGRAM_APP_ID, appSecret: env.INSTAGRAM_APP_SECRET };
 }
 
+/**
+ * Key for sealing Instagram Login tokens. Either app secret works; the Meta one
+ * comes first so a token pasted from the Meta dashboard needs no extra setup.
+ */
+function instagramSealSecret(): string | null {
+  const env = readEnv();
+  return env.META_APP_SECRET ?? env.INSTAGRAM_APP_SECRET ?? null;
+}
+
+/** True when a pasted Instagram token can be stored. */
+export function canPasteInstagramToken(): boolean {
+  return instagramSealSecret() !== null;
+}
+
+/**
+ * Saves a token copied from the Meta dashboard ("Generate token"), after
+ * checking it works. Two kinds come out of the dashboard:
+ * - an Instagram Login token (starts "IG"), read on graph.instagram.com, 60 days;
+ * - a Facebook system-user token (starts "EAA"), read on graph.facebook.com for
+ *   the given Instagram account id, no expiry.
+ */
+export async function saveInstagramToken(
+  session: OwnerSession,
+  token: string,
+  instagramAccountId: string | null
+): Promise<SocialSyncResult> {
+  const tokens = session.repos.entities('kouture.social_tokens');
+  const existing = await tokens.list();
+  const replace = async (platform: 'meta' | 'instagram') => {
+    for (const t of existing.filter((t) => t.platform !== platform && t.platform !== 'tiktok')) {
+      await tokens.remove(t.id);
+    }
+  };
+
+  if (token.startsWith('EAA')) {
+    const meta = metaApp();
+    if (!meta)
+      throw new AppError('INVALID', 'Add META_APP_ID and META_APP_SECRET in Vercel first.');
+    if (!instagramAccountId) {
+      throw new AppError(
+        'INVALID',
+        'Also paste your Instagram account ID: the number under your username on that page.'
+      );
+    }
+    const account = await graph<{ id?: string; username?: string }>(
+      instagramAccountId,
+      { fields: 'username' },
+      { token, appSecret: meta.appSecret }
+    );
+    if (!account.id) throw new AppError('INVALID', 'That token can’t open that Instagram account.');
+    await tokens.upsert({
+      platform: 'meta',
+      tokenCiphertext: seal(token, meta.appSecret, TOKEN_PURPOSE),
+      pageId: null,
+      instagramId: instagramAccountId,
+      expiresAt: null
+    });
+    await replace('meta');
+    return syncSocialForOwner(session, { force: true });
+  }
+
+  const secret = instagramSealSecret();
+  if (!secret) throw new AppError('INVALID', 'Add META_APP_SECRET in Vercel first.');
+  const me = await graph<{ user_id?: string | number; id?: string; username?: string }>(
+    'me',
+    { fields: 'user_id,username' },
+    { token, appSecret: secret, host: 'instagram' }
+  );
+  const userId = String(me.user_id ?? me.id ?? '');
+  if (!userId) throw new AppError('INVALID', 'That token didn’t open an Instagram account.');
+  await tokens.upsert({
+    platform: 'instagram',
+    tokenCiphertext: seal(token, secret, INSTAGRAM_PURPOSE),
+    pageId: null,
+    instagramId: userId,
+    // Dashboard tokens last 60 days from when they were made; refresh early to be safe.
+    expiresAt: new Date(Date.now() + 45 * 86_400_000).toISOString()
+  });
+  await replace('instagram');
+  return syncSocialForOwner(session, { force: true });
+}
+
 /** Finishes the Instagram-only login: stores the encrypted 60-day token, then pulls stats. */
 export async function connectInstagram(
   session: OwnerSession,
@@ -46,11 +129,12 @@ export async function connectInstagram(
   redirectUri: string
 ): Promise<SocialSyncResult> {
   const app = instagramApp();
-  if (!app) throw new Error('Instagram app is not configured');
+  const secret = instagramSealSecret();
+  if (!app || !secret) throw new Error('Instagram app is not configured');
   const { token, userId, expiresAt } = await exchangeInstagramCode(app, code, redirectUri);
   await session.repos.entities('kouture.social_tokens').upsert({
     platform: 'instagram',
-    tokenCiphertext: seal(token, app.appSecret, INSTAGRAM_PURPOSE),
+    tokenCiphertext: seal(token, secret, INSTAGRAM_PURPOSE),
     pageId: null,
     instagramId: userId,
     expiresAt
@@ -108,9 +192,9 @@ export async function syncSocialForOwner(
   if (session.mode === 'demo') return { status: 'skipped' };
   const tokens = await entities('kouture.social_tokens').list();
   const meta = metaApp();
-  const ig = instagramApp();
+  const igSecret = instagramSealSecret();
   const metaToken = meta ? tokens.find((t) => t.platform === 'meta') : undefined;
-  const igToken = ig ? tokens.find((t) => t.platform === 'instagram') : undefined;
+  const igToken = igSecret ? tokens.find((t) => t.platform === 'instagram') : undefined;
   if (!metaToken && !igToken) return { status: 'not_connected' };
 
   const accounts = await entities('kouture.social_accounts').list();
@@ -127,13 +211,13 @@ export async function syncSocialForOwner(
     externalId: string | null;
     pull: () => Promise<PlatformPull>;
   }[] = [];
-  if (igToken && ig) {
+  if (igToken && igSecret) {
     const userId = igToken.instagramId;
     jobs.push({
       platform: 'instagram',
       externalId: userId,
       pull: async () => {
-        const auth = await instagramAuth(session, igToken, ig, now);
+        const auth = await instagramAuth(session, igToken, igSecret, now);
         const result = await pullInstagram('me', auth);
         return { ...result, account: { ...result.account, externalId: userId ?? 'me' } };
       }
@@ -213,18 +297,18 @@ export async function syncSocialForOwner(
 async function instagramAuth(
   session: OwnerSession,
   token: RowOf<'kouture.social_tokens'>,
-  app: InstagramApp,
+  secret: string,
   now: Date
 ): Promise<GraphAuth> {
-  let plain = open(token.tokenCiphertext, app.appSecret, INSTAGRAM_PURPOSE);
+  let plain = open(token.tokenCiphertext, secret, INSTAGRAM_PURPOSE);
   const left = token.expiresAt ? Date.parse(token.expiresAt) - now.getTime() : 0;
   if (left < REFRESH_WHEN_LEFT_MS) {
     try {
-      const fresh = await refreshInstagramToken(plain, app.appSecret);
+      const fresh = await refreshInstagramToken(plain, secret);
       plain = fresh.token;
       await session.repos.entities('kouture.social_tokens').upsert({
         platform: 'instagram',
-        tokenCiphertext: seal(fresh.token, app.appSecret, INSTAGRAM_PURPOSE),
+        tokenCiphertext: seal(fresh.token, secret, INSTAGRAM_PURPOSE),
         pageId: null,
         instagramId: token.instagramId,
         expiresAt: fresh.expiresAt
@@ -235,5 +319,5 @@ async function instagramAuth(
       console.warn('[instagram refresh]', error);
     }
   }
-  return { token: plain, appSecret: app.appSecret, host: 'instagram' };
+  return { token: plain, appSecret: secret, host: 'instagram' };
 }

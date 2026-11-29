@@ -1,13 +1,17 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 
-import { disconnectSocialAction, syncSocialAction } from '../server/actions';
+import {
+  disconnectSocialAction,
+  saveInstagramTokenAction,
+  syncSocialAction
+} from '../server/actions';
 
 const STATUS_MESSAGE: Record<string, { ok: boolean; text: string }> = {
   connected: {
@@ -116,5 +120,89 @@ export function DisconnectMetaButton() {
     >
       Disconnect
     </Button>
+  );
+}
+
+/** For an Instagram token copied from the Meta dashboard's "Generate token". */
+export function PasteInstagramToken({ compact = false }: { compact?: boolean }) {
+  const [token, setToken] = useState('');
+  const [accountId, setAccountId] = useState('');
+  // Facebook system-user tokens need the Instagram account to read.
+  const needsId = token.trim().startsWith('EAA');
+  const [open, setOpen] = useState(!compact);
+  const [pending, startTransition] = useTransition();
+  if (!open) {
+    return (
+      <Button variant='ghost' size='sm' className='rounded-full' onClick={() => setOpen(true)}>
+        Paste a new Instagram token
+      </Button>
+    );
+  }
+  return (
+    <form
+      className='w-full space-y-2'
+      onSubmit={(e) => {
+        e.preventDefault();
+        startTransition(async () => {
+          const result = await saveInstagramTokenAction({
+            token,
+            instagramAccountId: needsId ? accountId : undefined
+          });
+          if (!result.ok) return void toast.error(result.error);
+          setToken('');
+          setAccountId('');
+          if (result.data.status === 'synced' && result.data.problems.length) {
+            toast.error(result.data.problems[0]);
+          } else {
+            toast.success('Instagram connected. Linda is reading your numbers.');
+          }
+        });
+      }}
+    >
+      <label htmlFor='ig-token' className='text-sm font-medium'>
+        Instagram token
+      </label>
+      <p className='text-muted-foreground text-xs leading-relaxed'>
+        In your Meta app: Instagram → API setup → Generate access tokens →{' '}
+        <strong>Generate token</strong>, then copy it here. It’s stored encrypted; don’t share it
+        anywhere else.
+      </p>
+      <div className='flex items-end gap-2'>
+        <input
+          id='ig-token'
+          type='password'
+          autoComplete='off'
+          spellCheck={false}
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder='Paste token'
+          className='border-input bg-card focus-visible:border-ring focus-visible:ring-ring/40 h-11 min-w-0 flex-1 rounded-xl border px-3 text-base outline-none focus-visible:ring-3 md:text-sm'
+        />
+        <Button
+          type='submit'
+          className='h-11 rounded-full'
+          disabled={pending || token.trim().length < 20 || (needsId && !accountId.trim())}
+        >
+          {pending ? <Icons.spinner className='size-4 animate-spin' /> : null}
+          Connect
+        </Button>
+      </div>
+      {needsId && (
+        <div className='space-y-1'>
+          <label htmlFor='ig-account-id' className='text-sm font-medium'>
+            Instagram account ID
+          </label>
+          <input
+            id='ig-account-id'
+            inputMode='numeric'
+            autoComplete='off'
+            value={accountId}
+            onChange={(e) => setAccountId(e.target.value.replace(/\D/g, ''))}
+            placeholder='The number under your username, e.g. 1784…'
+            className='border-input bg-card focus-visible:border-ring focus-visible:ring-ring/40 h-11 w-full rounded-xl border px-3 text-base outline-none focus-visible:ring-3 md:text-sm'
+          />
+        </div>
+      )}
+    </form>
   );
 }

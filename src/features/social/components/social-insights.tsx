@@ -14,7 +14,12 @@ import {
   engagement
 } from '../lib/stats';
 
-import { ConnectButton, DisconnectMetaButton, SyncSocialButton } from './social-controls';
+import {
+  ConnectButton,
+  DisconnectMetaButton,
+  PasteInstagramToken,
+  SyncSocialButton
+} from './social-controls';
 
 const linda = AGENTS.social_media_manager;
 
@@ -146,7 +151,7 @@ export function SocialInsights({
   /** The login the saved connection came from, if any. */
   connectedVia: 'instagram' | 'meta' | null;
   /** Which logins are set up in Vercel. */
-  ready: { instagram: boolean; meta: boolean };
+  ready: { instagram: boolean; meta: boolean; paste: boolean };
   demo: boolean;
   timeZone: string;
 }) {
@@ -160,9 +165,10 @@ export function SocialInsights({
           or change anything.
         </p>
         <div className='mt-4 flex flex-wrap items-center gap-2'>
-          {ready.instagram && <ConnectButton via='instagram' />}
-          {ready.meta && <ConnectButton via='meta' secondary={ready.instagram} />}
-          {!ready.instagram && !ready.meta && (
+          {ready.paste && <PasteInstagramToken />}
+          {ready.instagram && <ConnectButton via='instagram' secondary={ready.paste} />}
+          {ready.meta && <ConnectButton via='meta' secondary />}
+          {!ready.instagram && !ready.meta && !ready.paste && (
             <p className='bg-blush/50 rounded-xl px-3 py-2.5 text-sm leading-relaxed'>
               First, a one-time setup with Meta (about 15 minutes). The steps are in{' '}
               <strong>docs/SETUP-IPAD.md</strong> under “Instagram &amp; Facebook”.
@@ -183,9 +189,13 @@ export function SocialInsights({
           Ask {linda.name} about your numbers
         </Link>
         <SyncSocialButton demo={demo} />
-        {!demo && connectedVia && <ConnectButton via={connectedVia} reconnect />}
+        {!demo && connectedVia === 'meta' && <ConnectButton via='meta' reconnect />}
+        {!demo && connectedVia === 'instagram' && ready.instagram && (
+          <ConnectButton via='instagram' reconnect />
+        )}
         {!demo && connected && <DisconnectMetaButton />}
       </div>
+      {!demo && connectedVia === 'instagram' && ready.paste && <PasteInstagramToken compact />}
       <div className='grid gap-4 lg:grid-cols-2'>
         {accounts
           .toSorted((a, b) => b.platform.localeCompare(a.platform))

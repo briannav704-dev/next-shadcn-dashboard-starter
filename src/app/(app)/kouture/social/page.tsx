@@ -13,7 +13,7 @@ import {
 import { ConnectStatusToast } from '@/features/social/components/social-controls';
 import { SocialInsights } from '@/features/social/components/social-insights';
 import { summarize } from '@/features/social/lib/stats';
-import { instagramApp, metaApp } from '@/features/social/server/sync';
+import { canPasteInstagramToken, instagramApp, metaApp } from '@/features/social/server/sync';
 import { addDays, relativeDayLabel, todayKey } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { MARKETING_STATUSES } from '@/server/entities/definitions';
@@ -102,7 +102,11 @@ export default async function SocialPage({ searchParams }: PageProps) {
                 ? 'meta'
                 : null
           }
-          ready={{ instagram: instagramApp() !== null, meta: metaApp() !== null }}
+          ready={{
+            instagram: instagramApp() !== null,
+            meta: metaApp() !== null,
+            paste: canPasteInstagramToken()
+          }}
           demo={mode === 'demo'}
           timeZone={profile.timezone}
         />

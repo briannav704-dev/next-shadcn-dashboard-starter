@@ -149,7 +149,23 @@ The app stays in Meta's development mode, which is all you need for your own
 accounts: no Meta review. The connection is stored encrypted and only the app
 server can read it. To stop, tap **Disconnect** on the Social planner.
 
-**No Facebook Page? Connect Instagram on its own** (most salons do this):
+**Quickest: paste an Instagram token** (no Facebook Page, no extra codes; needs
+`META_APP_SECRET` in Vercel from the steps above):
+
+1. In your Meta app: **Instagram → API setup → Generate access tokens → Add
+   account** and log in as your salon's Instagram (accept the tester invite in
+   Instagram if asked).
+2. In **1. Configure your app**, tap **Create new configuration** (keep its
+   settings, pick your Instagram account), then select it there.
+3. Tap **Generate token** next to your account and copy it.
+4. In the app: **Social planner → Instagram token**, paste, **Connect**. If the
+   token starts with `EAA`, also paste the Instagram account ID (the number
+   under your username on that Meta page).
+
+The app renews the token automatically. If it ever stops, generate and paste a
+new one.
+
+**Or connect Instagram with its own login** (alternative):
 
 1. **Database:** paste `supabase/update.sql` into Supabase → SQL Editor → **Run**.
 2. In your Meta app (developers.facebook.com → My Apps → Kouture Life OS), tap
