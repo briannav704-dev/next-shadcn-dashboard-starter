@@ -185,6 +185,13 @@ new one.
 The Instagram connection lasts 60 days and the app renews it automatically as
 long as the team runs at least once a month.
 
+**Posting to Instagram** (after connecting): run `supabase/update.sql` once more
+(it adds private storage for your photos and videos). Then on the Social
+planner, open an Instagram post, tap **Add photo/video**, **Write caption**
+(with the AI brain on) and **Post now**, or approve Linda's request in
+Approvals. Photos are cropped to Instagram's shapes automatically; videos must
+be MP4 or MOV, under 50 MB, posted as Reels.
+
 TikTok comes later: TikTok reviews every app first (a few days to two weeks).
 
 ## Optional, later: automatic texts (Twilio)

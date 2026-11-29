@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { type ActionResult, runAction } from '@/server/action-result';
 import { isTextCampaign, sendApprovedTexts } from '@/features/kouture/server/send-texts';
+import { publishMarketingItem } from '@/features/social/server/publish';
 import { AppError } from '@/server/errors';
 import { requireOwnerAction } from '@/server/session';
 
@@ -53,8 +54,21 @@ export async function runApprovedAction(
       throw new AppError('CONFLICT', `This request is ${approval.status}, not waiting to run.`);
     }
     let summary: string;
+    const itemId = approval.payload.itemId;
     if (isTextCampaign(approval) && !manual) {
       summary = await sendApprovedTexts(session, approval, now);
+    } else if (
+      approval.actionType === 'publish_content' &&
+      approval.payload.channel === 'instagram' &&
+      typeof itemId === 'string' &&
+      !manual
+    ) {
+      // A failure leaves the request approved, so she can fix the post and tap again.
+      const { postUrl, demo } = await publishMarketingItem(session, itemId, now);
+      summary = demo
+        ? 'Sample mode: marked as posted.'
+        : `Posted to Instagram.${postUrl ? ` ${postUrl}` : ''}`;
+      await session.repos.core.completeApproval(approval.id, 'executed', summary);
     } else {
       summary = isTextCampaign(approval) ? 'Sent by you.' : 'Marked done by you.';
       await session.repos.core.completeApproval(approval.id, 'executed', summary);

@@ -427,7 +427,8 @@ export function runTeam(s: TeamSnapshot): TeamReport {
       if (m.status !== 'ready' || !SOCIAL.has(m.channel) || !m.scheduledOn) continue;
       if (m.scheduledOn < today || m.scheduledOn > addDays(today, 2)) continue;
       drafts.push({
-        agent,
+        // Linda posts to Instagram; the rest of social stays with Mila.
+        agent: m.channel === 'instagram' ? 'social_media_manager' : agent,
         sourceKey: `mkt:publish:${m.id}`,
         actionType: 'publish_content',
         title: `Publish: ${m.title}`,

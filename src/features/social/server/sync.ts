@@ -321,3 +321,31 @@ async function instagramAuth(
   }
   return { token: plain, appSecret: secret, host: 'instagram' };
 }
+
+/** The saved Instagram connection, ready to call: Instagram Login first, else the Facebook route. */
+export async function instagramConnection(
+  session: OwnerSession,
+  now = new Date()
+): Promise<{ auth: GraphAuth; userId: string } | null> {
+  const tokens = await session.repos.entities('kouture.social_tokens').list();
+  const igSecret = instagramSealSecret();
+  const igToken = tokens.find((t) => t.platform === 'instagram');
+  if (igToken?.instagramId && igSecret) {
+    return {
+      auth: await instagramAuth(session, igToken, igSecret, now),
+      userId: igToken.instagramId
+    };
+  }
+  const meta = metaApp();
+  const metaToken = tokens.find((t) => t.platform === 'meta');
+  if (metaToken?.instagramId && meta) {
+    return {
+      auth: {
+        token: open(metaToken.tokenCiphertext, meta.appSecret, TOKEN_PURPOSE),
+        appSecret: meta.appSecret
+      },
+      userId: metaToken.instagramId
+    };
+  }
+  return null;
+}

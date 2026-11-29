@@ -161,8 +161,8 @@ export function SocialInsights({
       <SectionCard title='Your social numbers' eyebrow={`${linda.name} · ${linda.title}`}>
         <p className='text-muted-foreground text-sm leading-relaxed'>
           Connect Instagram and Facebook and {linda.name} reads your posts, reach and followers
-          every day: what’s working, when to post, and how you’re growing. Read-only: she can’t post
-          or change anything.
+          every day: what’s working, when to post, and how you’re growing. She only posts what you
+          approve.
         </p>
         <div className='mt-4 flex flex-wrap items-center gap-2'>
           {ready.paste && <PasteInstagramToken />}

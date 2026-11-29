@@ -7,10 +7,19 @@ import { textingConnected } from '@/features/kouture/server/twilio';
 import { requireOwnerPage } from '@/server/session';
 
 export const metadata: Metadata = { title: 'Approvals' };
+// Posting a video waits for Instagram to process it.
+export const maxDuration = 60;
 
 export default async function ApprovalsPage() {
-  const { repos } = await requireOwnerPage();
-  const approvals = await repos.core.listApprovals({ limit: 100 });
+  const { repos, mode } = await requireOwnerPage();
+  const [approvals, tokens] = await Promise.all([
+    repos.core.listApprovals({ limit: 100 }),
+    repos
+      .entities('kouture.social_tokens')
+      .list()
+      .catch(() => [])
+  ]);
+  const instagram = mode === 'demo' || tokens.some((t) => t.instagramId);
   const pending = approvals.filter((a) => a.status === 'pending');
   const decided = approvals.filter((a) => a.status !== 'pending');
   const texting = textingConnected();
@@ -31,7 +40,14 @@ export default async function ApprovalsPage() {
         {pending.length === 0 ? (
           <EmptyNote>You’re all caught up.</EmptyNote>
         ) : (
-          pending.map((a) => <ApprovalCard key={a.id} approval={a} textingConnected={texting} />)
+          pending.map((a) => (
+            <ApprovalCard
+              key={a.id}
+              approval={a}
+              textingConnected={texting}
+              instagramConnected={instagram}
+            />
+          ))
         )}
       </section>
       {decided.length > 0 && (
@@ -43,7 +59,12 @@ export default async function ApprovalsPage() {
             Decided
           </h2>
           {decided.map((a) => (
-            <ApprovalCard key={a.id} approval={a} textingConnected={texting} />
+            <ApprovalCard
+              key={a.id}
+              approval={a}
+              textingConnected={texting}
+              instagramConnected={instagram}
+            />
           ))}
         </section>
       )}

@@ -76,10 +76,12 @@ function PayloadView({ payload }: { payload: Record<string, unknown> }) {
 
 export function ApprovalCard({
   approval,
-  textingConnected = false
+  textingConnected = false,
+  instagramConnected = false
 }: {
   approval: Approval;
   textingConnected?: boolean;
+  instagramConnected?: boolean;
 }) {
   const [note, setNote] = useState('');
   const [showNote, setShowNote] = useState(false);
@@ -90,6 +92,10 @@ export function ApprovalCard({
     approval.domain === 'kouture' &&
     approval.actionType === 'send_message' &&
     approval.payload.channel === 'sms';
+  const isInstagramPost =
+    approval.actionType === 'publish_content' &&
+    approval.payload.channel === 'instagram' &&
+    typeof approval.payload.itemId === 'string';
   const recipientCount = Array.isArray(approval.payload.recipients)
     ? approval.payload.recipients.length
     : 0;
@@ -200,12 +206,33 @@ export function ApprovalCard({
                 </Button>
               </div>
             )
+          ) : isInstagramPost && instagramConnected ? (
+            <div className='flex flex-wrap items-center gap-2'>
+              <Button
+                variant='ghost'
+                size='lg'
+                className='rounded-full px-4'
+                onClick={() => run(true)}
+                disabled={pending}
+              >
+                I posted it myself
+              </Button>
+              <Button
+                size='lg'
+                className='rounded-full px-5'
+                onClick={() => run()}
+                disabled={pending}
+              >
+                {pending ? <Icons.spinner className='animate-spin' /> : <Icons.social />}
+                Post to Instagram
+              </Button>
+            </div>
           ) : (
             <Button
               variant='outline'
               size='lg'
               className='rounded-full px-4'
-              onClick={() => run()}
+              onClick={() => run(true)}
               disabled={pending}
             >
               {pending ? <Icons.spinner className='animate-spin' /> : <Icons.check />}

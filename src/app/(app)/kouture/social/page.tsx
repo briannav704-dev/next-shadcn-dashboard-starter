@@ -10,6 +10,7 @@ import {
   MARKETING_STATUS_LABEL,
   SOCIAL_CHANNELS
 } from '@/features/kouture/forms';
+import { PostTools } from '@/features/social/components/post-tools';
 import { ConnectStatusToast } from '@/features/social/components/social-controls';
 import { SocialInsights } from '@/features/social/components/social-insights';
 import { summarize } from '@/features/social/lib/stats';
@@ -17,9 +18,12 @@ import { canPasteInstagramToken, instagramApp, metaApp } from '@/features/social
 import { addDays, relativeDayLabel, todayKey } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { MARKETING_STATUSES } from '@/server/entities/definitions';
+import { aiEnabled } from '@/server/ai';
 import { requestNow, requireOwnerPage } from '@/server/session';
 
 export const metadata: Metadata = { title: 'Social planner' };
+// Posting a video waits for Instagram to process it.
+export const maxDuration = 60;
 
 const NEXT: Partial<
   Record<(typeof MARKETING_STATUSES)[number], (typeof MARKETING_STATUSES)[number]>
@@ -66,6 +70,8 @@ export default async function SocialPage({ searchParams }: PageProps) {
       .list()
       .catch(() => [])
   ]);
+  const instagramReady = mode === 'demo' || tokens.some((t) => t.instagramId);
+  const aiOn = aiEnabled();
   const summaries = accounts.map((account) =>
     summarize({ account, posts: socialPosts, followers, now, timeZone: profile.timezone })
   );
@@ -179,6 +185,7 @@ export default async function SocialPage({ searchParams }: PageProps) {
                           {post.caption}
                         </p>
                       )}
+                      <PostTools item={post} aiOn={aiOn} instagramReady={instagramReady} />
                     </li>
                   );
                 })}

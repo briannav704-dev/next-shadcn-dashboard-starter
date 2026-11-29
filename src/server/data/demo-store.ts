@@ -433,6 +433,16 @@ export function createDemoRepositories(): Repositories {
     kouture: createKoutureRepository(entities),
     team: demoTeam(),
     assistant: demoAssistant(),
+    // The preview keeps no files: uploads are skipped and links are placeholders.
+    media: {
+      async createUpload() {
+        return null;
+      },
+      async signedUrl(path) {
+        return `https://example.com/sample-media/${path}`;
+      },
+      async remove() {}
+    },
     core: {
       async getProfile() {
         return {
