@@ -434,6 +434,11 @@ export function createDemoRepositories(): Repositories {
     team: demoTeam(),
     assistant: demoAssistant(),
     // The preview keeps no files: uploads are skipped and links are placeholders.
+    scheduler: {
+      async enable() {
+        return true;
+      }
+    },
     media: {
       async createUpload() {
         return null;

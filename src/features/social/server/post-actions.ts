@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { z } from 'zod';
 
 import { assertUnderDailyCap, writeCaption } from '@/features/team/server/brain';
@@ -13,6 +14,7 @@ import { AppError } from '@/server/errors';
 import { type OwnerSession, requireOwnerAction } from '@/server/session';
 
 import { type PublishResult, publishMarketingItem } from './publish';
+import { type ScheduleResult, cancelSchedule, schedulePost } from './scheduler';
 
 function refresh() {
   revalidatePath('/kouture/social');
@@ -68,6 +70,8 @@ export async function attachMediaAction(
     const items = session.repos.entities('kouture.marketing_items');
     const item = await items.get(itemId);
     await items.update(itemId, { mediaPath: path, mediaKind: kind });
+    // A scheduled post holds a link to the old file; she reschedules with the new one.
+    await cancelSchedule(session, itemId);
     if (item.mediaPath && item.mediaPath !== path) {
       await session.repos.media.remove(item.mediaPath).catch(() => undefined);
     }
@@ -83,6 +87,7 @@ export async function removeMediaAction(input: { itemId: string }): Promise<Acti
     const item = await items.get(itemId);
     if (!item.mediaPath) return undefined;
     await items.update(itemId, { mediaPath: null, mediaKind: null });
+    await cancelSchedule(session, itemId);
     await session.repos.media.remove(item.mediaPath).catch(() => undefined);
     refresh();
     return undefined;
@@ -96,6 +101,7 @@ export async function postNowAction(input: {
   return runAction(z.object({ itemId }), input, async ({ itemId }) => {
     const session = await requireOwnerAction();
     const result = await publishMarketingItem(session, itemId);
+    await cancelSchedule(session, itemId);
     refresh();
     return result;
   });
@@ -117,5 +123,34 @@ export async function writeCaptionAction(input: {
     await items.update(itemId, { caption });
     refresh();
     return { caption };
+  });
+}
+
+const scheduleSchema = z.object({
+  itemId,
+  publishAt: z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Pick a date and time.')
+});
+
+/** Posts automatically at the chosen time, even with the app closed. */
+export async function schedulePostAction(
+  input: z.infer<typeof scheduleSchema>
+): Promise<ActionResult<ScheduleResult>> {
+  return runAction(scheduleSchema, input, async ({ itemId, publishAt }) => {
+    const session = await requireOwnerAction();
+    const h = await headers();
+    const host = h.get('x-forwarded-host') ?? h.get('host') ?? '';
+    const origin = `${h.get('x-forwarded-proto') ?? 'https'}://${host}`;
+    const result = await schedulePost(session, itemId, new Date(publishAt), origin);
+    refresh();
+    return result;
+  });
+}
+
+export async function cancelScheduleAction(input: { itemId: string }): Promise<ActionResult> {
+  return runAction(z.object({ itemId }), input, async ({ itemId }) => {
+    const session = await requireOwnerAction();
+    await cancelSchedule(session, itemId);
+    refresh();
+    return undefined;
   });
 }

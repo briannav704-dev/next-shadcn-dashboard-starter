@@ -192,6 +192,13 @@ planner, open an Instagram post, tap **Add photo/video**, **Write caption**
 Approvals. Photos are cropped to Instagram's shapes automatically; videos must
 be MP4 or MOV, under 50 MB, posted as Reels.
 
+**Scheduled posts:** run `supabase/update.sql` once more (it turns on
+Supabase's built-in timer, pg_cron). Then tap **Schedule** on a post with a
+photo and caption, pick a time, and it posts within 5 minutes of that time,
+even with the app closed. If the app says the timer is off, open Supabase →
+**Database → Extensions**, turn on **pg_cron** and **pg_net**, and schedule
+again.
+
 TikTok comes later: TikTok reviews every app first (a few days to two weeks).
 
 ## Optional, later: automatic texts (Twilio)
