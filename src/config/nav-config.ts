@@ -90,7 +90,10 @@ export const NAV: Record<Environment, NavGroup[]> = {
     },
     {
       label: 'AI management team',
-      items: [{ title: 'The team', url: '/kouture/team', icon: 'agent' }]
+      items: [
+        { title: 'The team', url: '/kouture/team', icon: 'agent' },
+        { title: 'Team room', url: '/kouture/team/room', icon: 'chat' }
+      ]
     }
   ]
 };

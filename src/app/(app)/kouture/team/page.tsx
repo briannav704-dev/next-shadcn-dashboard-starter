@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { AddButton } from '@/components/entity/entity-controls';
+import type { FieldSpec } from '@/components/entity/entity-form-dialog';
 import { Icons } from '@/components/icons';
 import PageContainer from '@/components/layout/page-container';
 import { EmptyNote } from '@/components/lux/empty-note';
@@ -10,10 +12,29 @@ import { RunTeamButton, SeverityPill, TaskActions } from '@/features/team/compon
 import { cn } from '@/lib/utils';
 import type { AgentTask } from '@/server/data/types';
 import { TeamUpdateNeeded } from '@/features/team/components/update-needed';
+import { aiEnabled } from '@/server/ai';
 import { isAppError } from '@/server/errors';
 import { requireOwnerPage } from '@/server/session';
 
 export const metadata: Metadata = { title: 'AI management team' };
+
+const VOICE_FIELDS: FieldSpec[] = [
+  {
+    name: 'description',
+    label: 'How do you sound?',
+    type: 'textarea',
+    placeholder:
+      'e.g. Warm and playful, like texting a friend. I say “babe” and “love”, use a few emojis 💅✨, and keep it short.',
+    help: 'Words you use, words you never use, emojis, how formal you are.'
+  },
+  {
+    name: 'examples',
+    label: 'Real examples',
+    type: 'textarea',
+    placeholder: 'Paste a few captions, texts or replies you’ve written. One per line is fine.',
+    help: 'The team copies your style from these. Leave out client names and numbers.'
+  }
+];
 
 const RANK: Record<AgentTask['severity'], number> = { urgent: 0, attention: 1, info: 2 };
 
@@ -22,13 +43,15 @@ export default async function TeamPage() {
   const loaded = await Promise.all([
     repos.team.listTasks({ status: 'open' }),
     repos.team.listMessages({ limit: 50 }),
-    repos.core.listApprovals({ status: 'pending', limit: 50 })
+    repos.core.listApprovals({ status: 'pending', limit: 50 }),
+    repos.entities('kouture.brand_voice').list({ limit: 1 })
   ]).catch((error: unknown) => {
     if (isAppError(error) && error.code === 'INVALID') return null;
     throw error;
   });
   if (!loaded) return <TeamUpdateNeeded />;
-  const [openTasks, messages, pending] = loaded;
+  const [openTasks, messages, pending, [voice]] = loaded;
+  const aiOn = aiEnabled();
   const ceoBriefing = messages.find((m) => m.agentKey === 'ceo' && m.kind === 'briefing') ?? null;
   const tasks = openTasks.toSorted(
     (a, b) =>
@@ -121,7 +144,22 @@ export default async function TeamPage() {
           </SectionCard>
         </div>
 
-        <div className='lg:col-span-5'>
+        <div className='flex flex-col gap-5 lg:col-span-5'>
+          <Link
+            href='/kouture/team/room'
+            className='bg-card border-border/60 hover:bg-blush/40 flex items-center gap-3 rounded-2xl border px-4 py-3.5 transition-colors'
+          >
+            <span className='bg-blush text-rose grid size-10 shrink-0 place-items-center rounded-full'>
+              <Icons.teams className='size-5' aria-hidden />
+            </span>
+            <div className='min-w-0 flex-1'>
+              <p className='text-sm font-medium'>Team room</p>
+              <p className='text-muted-foreground text-xs'>
+                {aiOn ? 'Ask the whole team one question' : 'Needs the AI brain'}
+              </p>
+            </div>
+            <Icons.chevronRight className='text-muted-foreground size-4' aria-hidden />
+          </Link>
           <SectionCard title='The team' eyebrow='Tap to chat'>
             <ul className='space-y-2'>
               {TEAM_ORDER.map((key) => {
@@ -160,10 +198,39 @@ export default async function TeamPage() {
               })}
             </ul>
           </SectionCard>
-          <p className='text-muted-foreground mt-4 text-xs leading-relaxed'>
-            The team runs on built-in rules today, at no cost. Your notes to each agent are saved
-            for when you switch on an AI brain. Every action is recorded in the Activity log under
-            the agent’s name.
+          <SectionCard
+            title='Your brand voice'
+            eyebrow='How the team writes'
+            action={
+              <AddButton
+                entity='kouture.brand_voice'
+                mode='upsert'
+                variant='ghost'
+                label={voice ? 'Edit' : 'Add'}
+                title='Your brand voice'
+                fields={VOICE_FIELDS}
+                initial={{
+                  description: voice?.description ?? '',
+                  examples: voice?.examples ?? ''
+                }}
+              />
+            }
+          >
+            {voice?.description || voice?.examples ? (
+              <p className='line-clamp-4 text-sm leading-relaxed whitespace-pre-line'>
+                {voice.description ?? voice.examples}
+              </p>
+            ) : (
+              <EmptyNote>
+                Describe how you talk and paste a few of your own captions or texts. The team writes
+                every draft in your voice.
+              </EmptyNote>
+            )}
+          </SectionCard>
+          <p className='text-muted-foreground text-xs leading-relaxed'>
+            {aiOn
+              ? 'The AI brain is on: the team replies in chat and meets in the team room. Their daily checks still run on built-in rules, and every action is recorded in the Activity log under the agent’s name.'
+              : 'The team runs on built-in rules today, at no cost. Your notes to each agent are saved for when you switch on the AI brain. Every action is recorded in the Activity log under the agent’s name.'}
           </p>
         </div>
       </div>

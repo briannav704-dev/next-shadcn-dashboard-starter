@@ -147,10 +147,10 @@ function demoTeam(): TeamRepository {
         .slice(0, limit ?? Infinity)
         .map((t) => ({ ...t }));
     },
-    async listMessages({ agentKey, limit }) {
+    async listMessages({ agentKey, thread = 'direct', limit }) {
       // Newest last in storage; reversing first keeps same-millisecond messages in order.
       return state()
-        .agentMessages.filter((m) => !agentKey || m.agentKey === agentKey)
+        .agentMessages.filter((m) => m.thread === thread && (!agentKey || m.agentKey === agentKey))
         .toReversed()
         .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, limit)
@@ -238,6 +238,7 @@ function demoTeam(): TeamRepository {
           author: 'agent',
           kind: filing.messageKind,
           body: filing.body,
+          thread: filing.thread ?? 'direct',
           createdAt: now()
         };
         s.agentMessages.push(message);
@@ -280,7 +281,7 @@ function demoTeam(): TeamRepository {
       });
       audit('kouture', 'update', 'agent_tasks', id, `Update agent tasks: ${task.title}`);
     },
-    async postOwnerMessage(agentKey, body) {
+    async postOwnerMessage(agentKey, body, thread = 'direct') {
       const s = state();
       const message: AgentMessage = {
         id: `msg_${s.seq().toString(36)}`,
@@ -288,6 +289,7 @@ function demoTeam(): TeamRepository {
         author: 'owner',
         kind: 'note',
         body,
+        thread,
         createdAt: now()
       };
       s.agentMessages.push(message);

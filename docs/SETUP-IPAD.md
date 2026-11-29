@@ -93,6 +93,31 @@ into the SQL Editor and run it once.
 
 ---
 
+## Optional: the AI brain (Claude)
+
+Off by default and free until you add a key. With it on, your team and Sophie
+answer in chat, the team meets in the **Team room**, and drafts follow your
+**brand voice**. It uses Claude Haiku, the low-cost model: everyday use is
+about $1 a month.
+
+1. **Database:** paste `supabase/update.sql` into Supabase → SQL Editor → **Run**
+   (adds the team room and brand voice).
+2. Go to **platform.claude.com**, create an account, and open **Billing**: add $5
+   of credit and set a **monthly spend limit** (for example $5) so it can never
+   cost more.
+3. Open **API Keys → Create key**, name it "Kouture", and copy it (it starts
+   with `sk-ant-`). You only see it once.
+4. In Vercel → Settings → Environment Variables, add `ANTHROPIC_API_KEY` with that
+   key and mark it **Sensitive**. Then **Deployments → ⋯ → Redeploy**.
+5. Open **The team** in the app: the chat now says "AI brain on". Fill in **Your
+   brand voice** so drafts sound like you.
+
+The AI sees your team's daily findings (numbers, first names, what's due), never
+client phone numbers, emails, private notes or your journal. It can only talk:
+anything outward still waits for your yes in Approvals. The app also stops at
+150 messages a day as a safety net. To switch it off, delete the key in Vercel
+and redeploy.
+
 ## Optional, later: automatic texts (Twilio)
 
 Off by default and free until you do this. Costs roughly $20 once (carrier

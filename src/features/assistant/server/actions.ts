@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 
 import { quickAnswer } from '@/features/team/rules';
+import { assertUnderDailyCap, assistantReply } from '@/features/team/server/brain';
 import { type ActionResult, runAction } from '@/server/action-result';
+import { aiEnabled } from '@/server/ai';
 import { requireOwnerAction } from '@/server/session';
 
 import { ASSISTANT } from '../rules';
@@ -74,13 +76,23 @@ export async function sendAssistantNoteAction(
   input: z.infer<typeof noteSchema>
 ): Promise<ActionResult> {
   return runAction(noteSchema, input, async ({ body }) => {
-    const { repos } = await requireOwnerAction();
+    const session = await requireOwnerAction();
+    const { repos } = session;
+    if (!aiEnabled()) {
+      await repos.assistant.postOwnerMessage(body);
+      await repos.assistant.file({
+        kind: 'message',
+        messageKind: 'reply',
+        body: 'Noted. I’ve saved this for when my AI brain is switched on; until then I answer the quick questions above and keep running my daily checks.'
+      });
+      refresh();
+      return undefined;
+    }
+    await assertUnderDailyCap(session, new Date());
     await repos.assistant.postOwnerMessage(body);
-    await repos.assistant.file({
-      kind: 'message',
-      messageKind: 'reply',
-      body: 'Noted. I’ve saved this for when my AI brain is switched on; until then I answer the quick questions above and keep running my daily checks.'
-    });
+    refresh();
+    const reply = await assistantReply(session);
+    await repos.assistant.file({ kind: 'message', messageKind: 'reply', body: reply });
     refresh();
     return undefined;
   });

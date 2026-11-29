@@ -12,6 +12,7 @@ import {
   SeverityPill,
   TaskActions
 } from '@/features/team/components/team-controls';
+import { aiEnabled } from '@/server/ai';
 import { isAppError } from '@/server/errors';
 import { requireOwnerPage } from '@/server/session';
 
@@ -21,6 +22,7 @@ const RANK = { urgent: 0, attention: 1, info: 2 } as const;
 
 export default async function AssistantPage() {
   const { repos, profile } = await requireOwnerPage();
+  const aiOn = aiEnabled();
   const loaded = await Promise.all([
     repos.assistant.listTasks({ status: 'open' }),
     repos.assistant.listTasks({ limit: 30 }),
@@ -35,8 +37,7 @@ export default async function AssistantPage() {
         <SectionCard title='Add your assistant to your database' eyebrow='About 1 minute'>
           <ol className='text-muted-foreground list-decimal space-y-2 pl-5 text-sm leading-relaxed'>
             <li>
-              On GitHub, open{' '}
-              <strong>supabase/migrations/20261129000001_personal_assistant.sql</strong> and tap{' '}
+              On GitHub, open <strong>supabase/update.sql</strong> and tap{' '}
               <strong>Copy raw file</strong>.
             </li>
             <li>
@@ -69,13 +70,17 @@ export default async function AssistantPage() {
     >
       <div className='grid gap-5 lg:grid-cols-12'>
         <div className='lg:col-span-7'>
-          <SectionCard title={`Chat with ${ASSISTANT.name}`} eyebrow='Quick answers · AI brain off'>
+          <SectionCard
+            title={`Chat with ${ASSISTANT.name}`}
+            eyebrow={aiOn ? 'AI brain on' : 'Quick answers · AI brain off'}
+          >
             <AgentChat
               scope={{ kind: 'assistant' }}
               agentName={ASSISTANT.name}
               messages={messages.toReversed()}
               quickAsks={ASSISTANT.quickAsks}
               timeZone={profile.timezone}
+              aiOn={aiOn}
             />
           </SectionCard>
         </div>

@@ -124,3 +124,44 @@ begin
 end $$;
 select 'ok: approved requests complete once';
 reset role;
+
+-- Team room: agents and the owner post to the shared thread.
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', false);
+do $$
+declare m uuid;
+begin
+  insert into kouture.agent_messages (agent_key, author, body, thread) values ('ceo', 'owner', 'How was November?', 'room');
+  m := kouture.agent_file('business_analyst', 'message', '{"kind":"reply","body":"Up 12%","thread":"room"}');
+  if (select thread from kouture.agent_messages where id = m) <> 'room' then
+    raise exception 'FAIL: room reply landed in a direct thread';
+  end if;
+  insert into kouture.brand_voice (description) values ('Warm, playful, says love');
+end $$;
+select 'ok: team room and brand voice';
+reset role;
+
+-- Agents read the brand voice but can't rewrite it; other identities can't see it.
+set role kouture_agent;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"kouture_agent","agent_key":"marketing_director"}', false);
+do $$ begin
+  if (select count(*) from kouture.brand_voice) <> 1 then
+    raise exception 'FAIL: agent cannot read the brand voice';
+  end if;
+  begin
+    update kouture.brand_voice set description = 'rewritten';
+    raise exception 'FAIL: agent rewrote the brand voice';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000ff","role":"authenticated"}', false);
+do $$ begin
+  if exists (select 1 from kouture.brand_voice)
+     or exists (select 1 from kouture.agent_messages where thread = 'room') then
+    raise exception 'FAIL: other identity can see the brand voice or team room';
+  end if;
+end $$;
+select 'ok: brand voice is the owner''s, read-only to agents';
+reset role;

@@ -166,9 +166,12 @@ export function AgentChat({
   agentName,
   messages,
   quickAsks,
-  timeZone
+  timeZone,
+  aiOn = false
 }: {
   scope: Scope;
+  /** With the AI brain on, notes get a real reply. */
+  aiOn?: boolean;
   agentName: string;
   /** Oldest first. */
   messages: ChatMessage[];
@@ -182,7 +185,7 @@ export function AgentChat({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages.length]);
+  }, [messages.length, pending]);
 
   function ask(id: QuickAsk) {
     startTransition(async () => {
@@ -259,6 +262,11 @@ export function AgentChat({
             </div>
           </div>
         ))}
+        {pending && aiOn && (
+          <p className='text-muted-foreground animate-pulse text-xs' aria-live='polite'>
+            {agentName} is typing…
+          </p>
+        )}
         <div ref={endRef} />
       </div>
       <div className='mt-3 flex flex-wrap gap-2'>
@@ -285,7 +293,7 @@ export function AgentChat({
           value={draft}
           maxLength={2000}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={`Leave ${agentName} a note…`}
+          placeholder={aiOn ? `Message ${agentName}…` : `Leave ${agentName} a note…`}
           className='border-input bg-card focus-visible:border-ring focus-visible:ring-ring/40 min-h-11 flex-1 resize-y rounded-2xl border px-3 py-2 text-base outline-none focus-visible:ring-3 md:text-sm'
         />
         <Button
