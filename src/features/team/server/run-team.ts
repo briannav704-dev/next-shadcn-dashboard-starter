@@ -17,32 +17,46 @@ const HISTORY_DAYS = 400;
 export async function loadTeamSnapshot(session: OwnerSession, now: Date): Promise<TeamSnapshot> {
   const { entities, core } = session.repos;
   const since = new Date(now.getTime() - HISTORY_DAYS * 86_400_000).toISOString();
-  const [business, inventory, marketing, taxPayments, runs, pending, accounts, posts, followers] =
-    await Promise.all([
-      loadBusiness(session, since),
-      entities('kouture.inventory_items').list({ eq: { archived: false } }),
-      entities('kouture.marketing_items').list(),
-      entities('kouture.tax_payments').list(),
-      entities('kouture.sync_runs').list({
-        order: [{ field: 'ranAt', ascending: false }],
-        limit: 1
-      }),
-      core.countPendingApprovals(),
-      entities('kouture.social_accounts')
-        .list()
-        .catch(() => []),
-      entities('kouture.social_posts')
-        .list({ order: [{ field: 'postedAt', ascending: false }], limit: 120 })
-        .catch(() => []),
-      entities('kouture.social_followers')
-        .list({
-          range: {
-            field: 'day',
-            gte: dayKey(new Date(now.getTime() - 120 * 86_400_000), session.profile.timezone)
-          }
-        })
-        .catch(() => [])
-    ]);
+  const [
+    business,
+    inventory,
+    marketing,
+    taxPayments,
+    runs,
+    pending,
+    accounts,
+    posts,
+    followers,
+    openComments
+  ] = await Promise.all([
+    loadBusiness(session, since),
+    entities('kouture.inventory_items').list({ eq: { archived: false } }),
+    entities('kouture.marketing_items').list(),
+    entities('kouture.tax_payments').list(),
+    entities('kouture.sync_runs').list({
+      order: [{ field: 'ranAt', ascending: false }],
+      limit: 1
+    }),
+    core.countPendingApprovals(),
+    entities('kouture.social_accounts')
+      .list()
+      .catch(() => []),
+    entities('kouture.social_posts')
+      .list({ order: [{ field: 'postedAt', ascending: false }], limit: 120 })
+      .catch(() => []),
+    entities('kouture.social_followers')
+      .list({
+        range: {
+          field: 'day',
+          gte: dayKey(new Date(now.getTime() - 120 * 86_400_000), session.profile.timezone)
+        }
+      })
+      .catch(() => []),
+    entities('kouture.social_comments')
+      .list({ eq: { status: 'new' } })
+      .then((list) => list.map((c) => ({ commentedAt: c.commentedAt })))
+      .catch(() => [])
+  ]);
   return {
     now,
     timeZone: session.profile.timezone,
@@ -59,7 +73,7 @@ export async function loadTeamSnapshot(session: OwnerSession, now: Date): Promis
     },
     pendingApprovals: pending,
     bookingUrl: readEnv().NAILZY_BOOKING_URL ?? BUSINESS.nailzyBookingUrl,
-    social: { accounts, posts, followers }
+    social: { accounts, posts, followers, openComments }
   };
 }
 

@@ -331,4 +331,23 @@ describe('social media manager', () => {
       'Instagram: 1,240 followers (+40 in 30 days), 2 posts this month. Best recent: “Chrome french set for the holidays” (43 interactions).'
     );
   });
+
+  it('flags comments waiting for a reply, louder after a day', () => {
+    const report = runTeam(
+      snapshot({
+        social: {
+          accounts: [account()],
+          posts: [post(1, 10)],
+          followers: [],
+          openComments: [{ commentedAt: new Date(NOW.getTime() - 30 * 3_600_000).toISOString() }]
+        }
+      })
+    );
+    const finding = report.findings.find((f) => f.sourceKey === 'social:comments');
+    expect(finding).toMatchObject({
+      title: '1 comment waiting for a reply',
+      severity: 'attention'
+    });
+    expect(report.briefings.social_media_manager).toContain('1 comment waiting for a reply.');
+  });
 });

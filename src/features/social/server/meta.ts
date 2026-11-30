@@ -316,3 +316,60 @@ export async function pullFacebook(pageId: string, auth: GraphAuth): Promise<Pla
     }))
   };
 }
+
+export type PulledComment = {
+  externalId: string;
+  postExternalId: string;
+  username: string | null;
+  body: string;
+  commentedAt: string;
+  /** True when the account already answered in the thread. */
+  answered: boolean;
+};
+
+/** Recent comments on her latest posts, skipping her own. */
+export async function pullInstagramComments(
+  postIds: string[],
+  ownUsername: string | null,
+  auth: GraphAuth
+): Promise<PulledComment[]> {
+  const own = ownUsername?.toLowerCase() ?? null;
+  const out: PulledComment[] = [];
+  for (const postId of postIds) {
+    const result = await graph<{
+      data: {
+        id: string;
+        text?: string;
+        username?: string;
+        timestamp: string;
+        replies?: { data?: { username?: string }[] };
+      }[];
+    }>(
+      `${postId}/comments`,
+      { fields: 'id,text,username,timestamp,replies{username}', limit: '50' },
+      auth
+    );
+    for (const c of result.data) {
+      if (own && c.username?.toLowerCase() === own) continue;
+      out.push({
+        externalId: c.id,
+        postExternalId: postId,
+        username: c.username ?? null,
+        body: (c.text ?? '').slice(0, 2200),
+        commentedAt: c.timestamp,
+        answered: Boolean(own && c.replies?.data?.some((r) => r.username?.toLowerCase() === own))
+      });
+    }
+  }
+  return out;
+}
+
+/** Posts a public reply under a comment. Returns the reply's id. */
+export async function replyToComment(
+  commentId: string,
+  message: string,
+  auth: GraphAuth
+): Promise<string> {
+  const result = await graph<{ id: string }>(`${commentId}/replies`, { message }, auth, 'POST');
+  return result.id;
+}

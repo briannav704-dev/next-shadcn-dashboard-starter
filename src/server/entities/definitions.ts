@@ -80,6 +80,8 @@ const SLIDE = z.object({
   kind: z.enum(['image', 'video'])
 });
 
+export const COMMENT_STATUSES = ['new', 'drafted', 'replied', 'ignored'] as const;
+
 export const GOAL_AREAS = ['personal', 'health', 'money', 'beauty', 'growth', 'travel'] as const;
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export const TRIP_ITEM_KINDS = ['flight', 'stay', 'activity', 'dining', 'packing'] as const;
@@ -1020,6 +1022,36 @@ export const ENTITIES = {
     label: () => 'social connection',
     paths: ['/kouture/social'],
     uniqueBy: ['platform']
+  }),
+  'kouture.social_comments': entity({
+    schema: 'kouture',
+    table: 'social_comments',
+    row: z.object({
+      id,
+      platform: z.enum(SOCIAL_PLATFORMS),
+      externalId: z.string(),
+      postExternalId: z.string(),
+      username: z.string().nullable(),
+      body: z.string(),
+      commentedAt: z.string(),
+      status: z.enum(COMMENT_STATUSES),
+      draft: z.string().nullable(),
+      repliedAt: z.string().nullable()
+    }),
+    input: z.object({
+      platform: z.enum(SOCIAL_PLATFORMS),
+      externalId: text(100),
+      postExternalId: text(100),
+      username: optionalText(100),
+      body: z.string().max(2200),
+      commentedAt: dateTime,
+      status: z.enum(COMMENT_STATUSES).default('new'),
+      draft: optionalText(2200),
+      repliedAt: dateTime.nullish().transform((v) => v ?? null)
+    }),
+    label: (r) => `comment from ${r.username ?? 'someone'}`,
+    paths: ['/kouture/social'],
+    uniqueBy: ['platform', 'externalId']
   }),
   'kouture.post_media': entity({
     schema: 'kouture',

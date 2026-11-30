@@ -14,6 +14,7 @@ import {
   type PlatformPull,
   exchangeCode,
   graph,
+  pullInstagramComments,
   pullFacebook,
   pullInstagram
 } from './meta';
@@ -290,7 +291,73 @@ export async function syncSocialForOwner(
       });
     }
   }
+  // Comments come last and never fail the sync: older connections may lack the permission.
+  await syncInstagramComments(session, now).catch((error: unknown) =>
+    console.warn('[instagram comments]', error)
+  );
   return { status: 'synced', posts, problems };
+}
+
+const COMMENT_WINDOW_DAYS = 14;
+const COMMENT_POSTS = 10;
+
+/** Copies new comments on her recent Instagram posts; marks ones she already answered. */
+export async function syncInstagramComments(
+  session: OwnerSession,
+  now = new Date()
+): Promise<number> {
+  const { entities } = session.repos;
+  const connection = await instagramConnection(session, now);
+  if (!connection) return 0;
+  const since = new Date(now.getTime() - COMMENT_WINDOW_DAYS * 86_400_000).toISOString();
+  const [account] = await entities('kouture.social_accounts').list({
+    eq: { platform: 'instagram' }
+  });
+  const recent = (
+    await entities('kouture.social_posts').list({
+      eq: { platform: 'instagram' },
+      range: { field: 'postedAt', gte: since },
+      order: [{ field: 'postedAt', ascending: false }],
+      limit: COMMENT_POSTS
+    })
+  ).filter((p) => p.comments > 0);
+  if (recent.length === 0) return 0;
+  const pulled = await pullInstagramComments(
+    recent.map((p) => p.externalId),
+    account?.username ?? null,
+    connection.auth
+  );
+  const comments = entities('kouture.social_comments');
+  const known = new Map(
+    (
+      await comments.list({
+        eq: { platform: 'instagram' },
+        range: { field: 'commentedAt', gte: since }
+      })
+    ).map((c) => [c.externalId, c])
+  );
+  let added = 0;
+  for (const c of pulled) {
+    const existing = known.get(c.externalId);
+    if (existing) {
+      // Answered in the Instagram app: take it off her list.
+      if (c.answered && (existing.status === 'new' || existing.status === 'drafted')) {
+        await comments.update(existing.id, { status: 'replied' });
+      }
+      continue;
+    }
+    await comments.insert({
+      platform: 'instagram',
+      externalId: c.externalId,
+      postExternalId: c.postExternalId,
+      username: c.username,
+      body: c.body,
+      commentedAt: c.commentedAt,
+      status: c.answered ? 'replied' : 'new'
+    });
+    added++;
+  }
+  return added;
 }
 
 /** Decrypts the Instagram token, refreshing it (and saving the new one) when it's getting old. */

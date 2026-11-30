@@ -362,6 +362,24 @@ export function seedKoutureTables(opts: {
       }
     ],
     'kouture.social_posts': posts,
+    'kouture.social_comments': (
+      [
+        ['demo-ig-0', 'jaz.nails', 'Obsessed with this chrome 😍 do you have openings Friday?', 3],
+        ['demo-ig-0', 'brii.beauty', 'How much for a full set like this?', 6],
+        ['demo-ig-1', 'kay_k', 'Gorgeous!! 💕', 20]
+      ] as const
+    ).map(([post, username, body, hoursAgo], i) => ({
+      id: id('sc'),
+      platform: 'instagram',
+      externalId: `demo-comment-${i}`,
+      postExternalId: post,
+      username,
+      body,
+      commentedAt: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+      status: 'new',
+      draft: null,
+      repliedAt: null
+    })),
     'kouture.social_followers': followers,
     'kouture.services': services,
     'kouture.clients': clients,

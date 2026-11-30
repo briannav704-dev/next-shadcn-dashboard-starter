@@ -72,7 +72,13 @@ export type TeamSnapshot = {
   calendar: { connected: boolean; lastRun: { ranAt: string; ok: boolean } | null };
   pendingApprovals: number;
   bookingUrl: string;
-  social: { accounts: SocialAccount[]; posts: SocialPost[]; followers: FollowerPoint[] };
+  social: {
+    accounts: SocialAccount[];
+    posts: SocialPost[];
+    followers: FollowerPoint[];
+    /** Comments still waiting for a reply. */
+    openComments?: { commentedAt: string }[];
+  };
 };
 
 export type Finding = {
@@ -515,6 +521,21 @@ export function runTeam(s: TeamSnapshot): TeamReport {
       if (summary.bestType) parts.push(`${MEDIA_LABEL[summary.bestType.type]} do best.`);
       if (summary.bestWeekday) parts.push(`${summary.bestWeekday} posts get the most love.`);
       lines.push(parts.join(' '));
+    }
+    const waiting = s.social.openComments ?? [];
+    if (waiting.length > 0) {
+      const oldestHours = Math.max(
+        ...waiting.map((c) => (now.getTime() - Date.parse(c.commentedAt)) / 3_600_000)
+      );
+      findings.push({
+        agent,
+        sourceKey: 'social:comments',
+        title: `${plural(waiting.length, 'comment')} waiting for a reply`,
+        detail: 'Quick replies keep people engaged and turn questions into bookings.',
+        severity: oldestHours >= 24 ? 'attention' : 'info',
+        href: '/kouture/social#comments'
+      });
+      lines.push(`${plural(waiting.length, 'comment')} waiting for a reply.`);
     }
     briefings[agent] =
       lines.length > 0

@@ -199,6 +199,11 @@ even with the app closed. If the app says the timer is off, open Supabase →
 **Database → Extensions**, turn on **pg_cron** and **pg_net**, and schedule
 again.
 
+**Comments:** the Social planner lists new comments on your recent posts.
+Tap **Draft replies with Linda** (AI brain on), edit if you like, and tap
+**Reply** to post it, or **Ignore**. Comments you answer in the Instagram app
+drop off the list on their own.
+
 TikTok comes later: TikTok reviews every app first (a few days to two weeks).
 
 ## Optional, later: automatic texts (Twilio)

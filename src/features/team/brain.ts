@@ -334,3 +334,52 @@ Rules:
 - time is when her followers are likely online; evenings around 18:00–20:00 unless her numbers say otherwise.
 - Never invent prices, discounts, dates or client names.`;
 }
+
+export const REPLIES_SCHEMA = {
+  type: 'object',
+  properties: {
+    replies: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, reply: { type: 'string' } },
+        required: ['id', 'reply'],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ['replies'],
+  additionalProperties: false
+} as const;
+
+/** Only replies to comments that were asked about, trimmed to Instagram's length. */
+export function parseReplies(value: unknown, ids: string[]): Map<string, string> {
+  const list = (value as { replies?: unknown })?.replies;
+  if (!Array.isArray(list)) throw new Error('missing replies');
+  const allowed = new Set(ids);
+  const out = new Map<string, string>();
+  for (const r of list as { id?: unknown; reply?: unknown }[]) {
+    if (typeof r?.id !== 'string' || !allowed.has(r.id) || typeof r.reply !== 'string') continue;
+    const reply = r.reply.trim().slice(0, 2200);
+    if (reply) out.set(r.id, reply);
+  }
+  return out;
+}
+
+/** Linda drafting replies to Instagram comments in the owner's voice. */
+export function commentRepliesSystemPrompt(input: {
+  voice: BrandVoice | null;
+  bookingUrl: string;
+}): string {
+  const linda = AGENTS.social_media_manager;
+  return `You are ${linda.name}, the ${linda.title} for ${BUSINESS.name}, a nail salon. Draft a reply to each Instagram comment for the owner to check and send.
+
+${voiceSection(input.voice)}
+
+Rules:
+- One short, warm reply per comment (1–2 sentences), in her voice. Use their @username only if it reads naturally.
+- Compliments: thank them. Questions about booking or availability: point them to the link in bio (booking page: ${input.bookingUrl}; don't paste it). Questions about price or anything you don't know: invite them to DM, never guess.
+- Never invent prices, discounts, dates or promises. No hashtags.
+- Complaints or anything sensitive: a kind line inviting them to DM so she can make it right.
+- Reply with JSON only: {"replies":[{"id": "<comment id>", "reply": "<text>"}]}`;
+}

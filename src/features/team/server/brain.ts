@@ -19,7 +19,10 @@ import {
   agentSystemPrompt,
   assistantSystemPrompt,
   type PlannedPost,
+  REPLIES_SCHEMA,
   WEEK_PLAN_SCHEMA,
+  commentRepliesSystemPrompt,
+  parseReplies,
   captionSystemPrompt,
   parseRoom,
   parseWeekPlan,
@@ -221,6 +224,35 @@ export async function planWeek(session: OwnerSession, now = new Date()): Promise
       parseWeekPlan(
         value,
         days.map((d) => d.day)
+      )
+  );
+}
+
+/** Linda's drafts for open Instagram comments, keyed by comment row id. */
+export async function draftCommentReplies(
+  session: OwnerSession,
+  comments: { id: string; username: string | null; body: string; postCaption: string | null }[]
+): Promise<Map<string, string>> {
+  if (comments.length === 0) return new Map();
+  const voice = await loadVoice(session);
+  const system = commentRepliesSystemPrompt({
+    voice,
+    bookingUrl: readEnv().NAILZY_BOOKING_URL ?? BUSINESS.nailzyBookingUrl
+  });
+  const request = comments
+    .map(
+      (c) =>
+        `id: ${c.id}\n@${c.username ?? 'someone'} on "${captionPreview(c.postCaption, 12)}":\n${c.body}`
+    )
+    .join('\n\n');
+  return aiJson(
+    system,
+    [{ role: 'user', content: request }],
+    REPLIES_SCHEMA as unknown as Record<string, unknown>,
+    (value) =>
+      parseReplies(
+        value,
+        comments.map((c) => c.id)
       )
   );
 }
