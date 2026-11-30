@@ -425,6 +425,8 @@ function demoAssistant(): AssistantRepository {
   };
 }
 
+const demoBackups = new Map<string, { json: string; createdAt: string }>();
+
 export function createDemoRepositories(): Repositories {
   const entities = demoEntities();
   return {
@@ -437,6 +439,23 @@ export function createDemoRepositories(): Repositories {
     scheduler: {
       async enable() {
         return true;
+      }
+    },
+    // The preview keeps backups in memory only.
+    backups: {
+      async save(name, json) {
+        demoBackups.set(name, { json, createdAt: new Date().toISOString() });
+      },
+      async list() {
+        return [...demoBackups.entries()]
+          .map(([name, b]) => ({ name, createdAt: b.createdAt, bytes: b.json.length }))
+          .toSorted((a, b) => b.name.localeCompare(a.name));
+      },
+      async downloadUrl(name) {
+        return `/api/backup?name=${encodeURIComponent(name)}`;
+      },
+      async remove(name) {
+        demoBackups.delete(name);
       }
     },
     media: {

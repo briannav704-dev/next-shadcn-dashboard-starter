@@ -237,6 +237,10 @@ function OwnerMenu({ ownerName }: { ownerName: string }) {
                 <Icons.history />
                 Activity log
               </DropdownMenuItem>
+              <DropdownMenuItem render={<Link href='/backups' aria-label='Backups' />}>
+                <Icons.download />
+                Backups
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => void signOutAction()}>
                 <Icons.logout aria-hidden />
                 Sign out

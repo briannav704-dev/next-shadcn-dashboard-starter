@@ -17,8 +17,8 @@ Built with Next.js 16, Supabase (Postgres, Auth, Row Level Security), shadcn/ui 
 | 4 | Kouture business modules: appointments with Nailzy calendar sync, clients and notes, services, revenue and expenses, profit reports, analytics, taxes, inventory, marketing calendar, social planner, retention, policies | Done |
 | 5 | AI management team: CEO, Operations, Client Relations, Marketing, Social Media (Instagram + Facebook stats), Finance, Inventory and Analyst agents with task lists, chat, daily briefings and approval drafts. Rule-based checks ($0), plus an optional AI brain (Claude Haiku, ~$1/month) for real chat, a team room and your brand voice | Done |
 | 5b | Personal assistant for My Life (Sophie): overdue tasks, habits, budget, savings, self-care, trips, daily briefing and chat; life-only and journal-private | Done |
-| 6 | Integrations: email campaigns sent from the owner's own mail app (free, consent-only, BCC, CAN-SPAM footer) | Started |
-| 7 | Security testing, backups, deployment | |
+| 6 | Integrations: Instagram (stats, captions, posting now or scheduled, carousels, comment replies, weekly plan), Facebook Page stats, TikTok (built, waiting on TikTok's review), email campaigns from the owner's own mail app, Twilio texting (built, off) | Done |
+| 7 | Security: RLS and agent tests, CSP and headers, dependency audit, no service-role key. Backups: weekly automatic copies plus one-tap download. Deployed on Vercel + Supabase | Done |
 
 ## Quick start
 
