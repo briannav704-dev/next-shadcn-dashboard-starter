@@ -206,6 +206,13 @@ drop off the list on their own.
 
 TikTok comes later: TikTok reviews every app first (a few days to two weeks).
 
+## Backups
+
+Your data is copied every week automatically (run the latest
+`supabase/update.sql` once to turn this on). Tap your name at the bottom of the
+menu → **Backups** → **Download backup** about once a month to keep a copy in
+Files on your iPad. To restore, keep the file and ask Claude for help.
+
 ## Optional, later: automatic texts (Twilio)
 
 Off by default and free until you do this. Costs roughly $20 once (carrier

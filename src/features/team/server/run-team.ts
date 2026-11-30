@@ -4,6 +4,7 @@ import { BUSINESS } from '@/config/business';
 import { loadBusiness } from '@/features/kouture/server/load-business';
 import { calendarFeedSource } from '@/features/kouture/server/nailzy-sync';
 import { syncSocialForOwner } from '@/features/social/server/sync';
+import { weeklyBackup } from '@/server/backup';
 import { dayKey } from '@/lib/dates';
 import type { AgentKey } from '@/server/data/types';
 import { readEnv } from '@/server/env';
@@ -91,6 +92,10 @@ export async function runTeamForOwner(
   const now = opts.now ?? new Date();
   const { team } = session.repos;
   const tz = session.profile.timezone;
+  // The weekly safety copy rides along with the team's run; it never blocks it.
+  await weeklyBackup(session, now).catch((error: unknown) =>
+    console.error('[weekly backup]', error)
+  );
   // Fresh numbers for Linda first; a social hiccup never stops the team's run.
   await syncSocialForOwner(session, { force: false, now }).catch((error: unknown) =>
     console.error('[social sync]', error)

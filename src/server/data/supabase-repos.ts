@@ -8,7 +8,7 @@ import { createKoutureRepository } from './kouture-repository';
 import { createLifeRepository } from './life-repository';
 import { createSupabaseAssistantRepository, createSupabaseTeamRepository } from './team-repository';
 
-import type { Approval, AuditEntry, MediaStore, Repositories } from './types';
+import type { Approval, AuditEntry, BackupStore, MediaStore, Repositories } from './types';
 
 type PgError = { message: string; code?: string } | null;
 
@@ -63,6 +63,12 @@ export function createSupabaseRepositories(
 ): Repositories {
   const entities = createSupabaseEntities(db);
   const core = db.schema('core');
+  // Storage folders are named after the signed-in owner's id.
+  const ownerFolder = async () => {
+    const { data } = await db.auth.getUser();
+    if (!data.user) throw new AppError('UNAUTHENTICATED', 'Please sign in.');
+    return data.user.id;
+  };
 
   return {
     life: createLifeRepository(entities),
@@ -72,6 +78,7 @@ export function createSupabaseRepositories(
     team: createSupabaseTeamRepository(db),
     assistant: createSupabaseAssistantRepository(db),
     media: createSupabaseMediaStore(db),
+    backups: createSupabaseBackupStore(db, ownerFolder),
     scheduler: {
       async enable(endpoint, secretHash) {
         const { data, error } = await db
@@ -230,6 +237,63 @@ function createSupabaseMediaStore(db: SupabaseServerClient): MediaStore {
     async remove(path) {
       const { error } = await bucket().remove([path]);
       if (error) fail(error, 'delete the file');
+    }
+  };
+}
+
+const BACKUP_BUCKET = 'backups';
+const BACKUP_NAME = /^kouture-backup-\d{4}-\d{2}-\d{2}(-\d{6})?\.json$/;
+
+function createSupabaseBackupStore(
+  db: SupabaseServerClient,
+  ownerFolder: () => Promise<string>
+): BackupStore {
+  const bucket = () => db.storage.from(BACKUP_BUCKET);
+  const path = async (name: string) => {
+    if (!BACKUP_NAME.test(name)) throw new AppError('INVALID', 'Not a backup file.');
+    return `${await ownerFolder()}/${name}`;
+  };
+  const fail = (error: { message: string }, what: string): never => {
+    if (/bucket not found/i.test(error.message)) {
+      throw new AppError(
+        'INVALID',
+        'Your database needs an update. Paste supabase/update.sql into the Supabase SQL Editor and run it once.'
+      );
+    }
+    throw new AppError('UPSTREAM', `Failed to ${what}`, { cause: error });
+  };
+  return {
+    async save(name, json) {
+      const { error } = await bucket().upload(await path(name), json, {
+        contentType: 'application/json',
+        upsert: true
+      });
+      if (error) fail(error, 'save the backup');
+    },
+    async list() {
+      const { data, error } = await bucket().list(await ownerFolder(), {
+        limit: 100,
+        sortBy: { column: 'name', order: 'desc' }
+      });
+      if (error) return fail(error, 'list backups');
+      return (data ?? [])
+        .filter((f) => BACKUP_NAME.test(f.name))
+        .map((f) => ({
+          name: f.name,
+          createdAt: f.created_at ?? '',
+          bytes: typeof f.metadata?.size === 'number' ? f.metadata.size : null
+        }));
+    },
+    async downloadUrl(name) {
+      const { data, error } = await bucket().createSignedUrl(await path(name), 300, {
+        download: name
+      });
+      if (error || !data) return fail(error ?? { message: 'no data' }, 'prepare the download');
+      return data.signedUrl;
+    },
+    async remove(name) {
+      const { error } = await bucket().remove([await path(name)]);
+      if (error) fail(error, 'delete the backup');
     }
   };
 }

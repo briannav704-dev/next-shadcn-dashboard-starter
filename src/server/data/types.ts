@@ -299,6 +299,15 @@ export interface MediaStore {
   remove(path: string): Promise<void>;
 }
 
+/** Private copies of the owner's data, one folder per owner. */
+export interface BackupStore {
+  save(name: string, json: string): Promise<void>;
+  /** Newest first. */
+  list(): Promise<{ name: string; createdAt: string; bytes: number | null }[]>;
+  downloadUrl(name: string): Promise<string>;
+  remove(name: string): Promise<void>;
+}
+
 /** Turns on the database timer that pings the app to publish due posts. */
 export interface SchedulerSetup {
   /** True when the five-minute ping is running. */
@@ -315,4 +324,5 @@ export type Repositories = {
   core: CoreRepository;
   media: MediaStore;
   scheduler: SchedulerSetup;
+  backups: BackupStore;
 };
