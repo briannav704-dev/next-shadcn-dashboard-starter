@@ -15,6 +15,31 @@ const VIDEO_WAIT_MS = 45_000;
 const POLL_MS = 3000;
 
 export type PublishResult = { postUrl: string | null; demo: boolean };
+export type Slide = { url: string; kind: 'image' | 'video' };
+export const MAX_SLIDES = 10;
+
+/** Every photo/video of a post as signed links: the cover first, then the slides. */
+export async function postSlides(
+  session: OwnerSession,
+  item: { id: string; mediaPath: string | null; mediaKind: 'image' | 'video' | null },
+  seconds: number
+): Promise<Slide[]> {
+  if (!item.mediaPath || !item.mediaKind) return [];
+  const extras = await session.repos
+    .entities('kouture.post_media')
+    .list({ eq: { itemId: item.id }, order: [{ field: 'createdAt' }] })
+    .catch(() => []);
+  const files = [
+    { path: item.mediaPath, kind: item.mediaKind },
+    ...extras.map((m) => ({ path: m.path, kind: m.kind }))
+  ].slice(0, MAX_SLIDES);
+  return Promise.all(
+    files.map(async (f) => ({
+      url: await session.repos.media.signedUrl(f.path, seconds),
+      kind: f.kind
+    }))
+  );
+}
 
 export async function publishMarketingItem(
   session: OwnerSession,
@@ -42,14 +67,8 @@ export async function publishMarketingItem(
     throw new AppError('INVALID', 'Connect Instagram on the Social planner first.');
   }
   const { auth, userId } = connection;
-  const fileUrl = await session.repos.media.signedUrl(item.mediaPath, SIGNED_LINK_SECONDS);
-  const postUrl = await publishToInstagram({
-    auth,
-    userId,
-    mediaUrl: fileUrl,
-    mediaKind: item.mediaKind,
-    caption: item.caption
-  });
+  const slides = await postSlides(session, item, SIGNED_LINK_SECONDS);
+  const postUrl = await publishToInstagram({ auth, userId, slides, caption: item.caption });
   await items.update(item.id, {
     status: 'published',
     publishedAt: now.toISOString(),
@@ -58,27 +77,60 @@ export async function publishMarketingItem(
   return { postUrl, demo: false };
 }
 
-/** Container → wait → publish → permalink. Shared by "Post now" and scheduled posts. */
+/**
+ * Container → wait → publish → permalink. One slide is a photo or a Reel; two
+ * to ten become a carousel (each slide its own container, then the album).
+ */
 export async function publishToInstagram(input: {
   auth: GraphAuth;
   userId: string;
-  mediaUrl: string;
-  mediaKind: 'image' | 'video';
+  slides: Slide[];
   caption: string;
 }): Promise<string | null> {
-  const { auth, userId, mediaUrl, mediaKind, caption } = input;
-  const container = await graph<{ id: string }>(
-    `${userId}/media`,
-    mediaKind === 'video'
-      ? { media_type: 'REELS', video_url: mediaUrl, caption, share_to_feed: 'true' }
-      : { image_url: mediaUrl, caption },
-    auth,
-    'POST'
-  );
-  await waitUntilReady(container.id, auth);
+  const { auth, userId, slides, caption } = input;
+  if (slides.length === 0)
+    throw new AppError('INVALID', 'Add a photo or video to this post first.');
+  if (slides.length > MAX_SLIDES) throw new AppError('INVALID', 'A carousel holds up to 10.');
+  let containerId: string;
+  if (slides.length === 1) {
+    const [slide] = slides;
+    const container = await graph<{ id: string }>(
+      `${userId}/media`,
+      slide.kind === 'video'
+        ? { media_type: 'REELS', video_url: slide.url, caption, share_to_feed: 'true' }
+        : { image_url: slide.url, caption },
+      auth,
+      'POST'
+    );
+    containerId = container.id;
+  } else {
+    const children: string[] = [];
+    for (const slide of slides) {
+      const child = await graph<{ id: string }>(
+        `${userId}/media`,
+        slide.kind === 'video'
+          ? { is_carousel_item: 'true', media_type: 'VIDEO', video_url: slide.url }
+          : { is_carousel_item: 'true', image_url: slide.url },
+        auth,
+        'POST'
+      );
+      children.push(child.id);
+    }
+    for (const [i, id] of children.entries()) {
+      if (slides[i].kind === 'video') await waitUntilReady(id, auth);
+    }
+    const album = await graph<{ id: string }>(
+      `${userId}/media`,
+      { media_type: 'CAROUSEL', children: children.join(','), caption },
+      auth,
+      'POST'
+    );
+    containerId = album.id;
+  }
+  await waitUntilReady(containerId, auth);
   const published = await graph<{ id: string }>(
     `${userId}/media_publish`,
-    { creation_id: container.id },
+    { creation_id: containerId },
     auth,
     'POST'
   );

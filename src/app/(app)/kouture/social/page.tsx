@@ -50,7 +50,7 @@ export default async function SocialPage({ searchParams }: PageProps) {
   const { social: connectStatus } = await searchParams;
   const today = todayKey(profile.timezone);
   const now = requestNow();
-  const [all, accounts, socialPosts, followers, tokens, schedules] = await Promise.all([
+  const [all, accounts, socialPosts, followers, tokens, schedules, slides] = await Promise.all([
     repos.entities('kouture.marketing_items').list({ order: [{ field: 'scheduledOn' }] }),
     // Before the database update these tables don't exist; the planner still works.
     repos
@@ -72,8 +72,14 @@ export default async function SocialPage({ searchParams }: PageProps) {
     repos
       .entities('kouture.scheduled_posts')
       .list()
+      .catch(() => []),
+    repos
+      .entities('kouture.post_media')
+      .list()
       .catch(() => [])
   ]);
+  const extraSlides = new Map<string, number>();
+  for (const s of slides) extraSlides.set(s.itemId, (extraSlides.get(s.itemId) ?? 0) + 1);
   const scheduleFor = new Map(schedules.map((p) => [p.itemId, p]));
   const instagramReady = mode === 'demo' || tokens.some((t) => t.instagramId);
   const aiOn = aiEnabled();
@@ -191,7 +197,10 @@ export default async function SocialPage({ searchParams }: PageProps) {
                         </p>
                       )}
                       <PostTools
-                        item={post}
+                        item={{
+                          ...post,
+                          slideCount: post.mediaKind ? 1 + (extraSlides.get(post.id) ?? 0) : 0
+                        }}
                         aiOn={aiOn}
                         instagramReady={instagramReady}
                         schedule={scheduleFor.get(post.id) ?? null}

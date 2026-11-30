@@ -39,6 +39,7 @@ describe('scheduled posts', () => {
         itemId: 'item1',
         mediaUrl: 'https://storage.example.com/signed.jpg',
         mediaKind: 'image',
+        media: [{ url: 'https://storage.example.com/signed.jpg', kind: 'image' }],
         caption: 'Chrome ✨',
         tokenPlatform: 'meta',
         tokenCiphertext: seal('EAAtoken', SECRET, 'meta-page-token'),
@@ -79,6 +80,7 @@ describe('scheduled posts', () => {
         itemId: 'item2',
         mediaUrl: 'https://x/y.jpg',
         mediaKind: 'image',
+        media: [{ url: 'https://x/y.jpg', kind: 'image' }],
         caption: 'Hi',
         tokenPlatform: null,
         tokenCiphertext: null,
@@ -91,5 +93,53 @@ describe('scheduled posts', () => {
       ok: false,
       error: expect.stringContaining('Reconnect')
     });
+  });
+
+  it('posts several slides as one carousel', async () => {
+    const { seal } = await import('@/server/secret-box');
+    const { publishDuePosts } = await import('@/features/social/server/scheduler');
+    claimDue.mockResolvedValue([
+      {
+        id: 'sched3',
+        itemId: 'item3',
+        mediaUrl: 'https://s/1.jpg',
+        mediaKind: 'image',
+        media: [
+          { url: 'https://s/1.jpg', kind: 'image' },
+          { url: 'https://s/2.mp4', kind: 'video' }
+        ],
+        caption: 'Two looks',
+        tokenPlatform: 'meta',
+        tokenCiphertext: seal('EAAtoken', SECRET, 'meta-page-token'),
+        tokenExpiresAt: null,
+        instagramId: '1784'
+      }
+    ]);
+    const bodies: string[] = [];
+    let n = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/1784/media')) {
+          bodies.push(String(init?.body));
+          n++;
+          return json({ id: `c${n}` });
+        }
+        if (url.includes('fields=status_code')) return json({ status_code: 'FINISHED' });
+        if (url.endsWith('/1784/media_publish')) {
+          expect(String(init?.body)).toContain('creation_id=c3');
+          return json({ id: 'm3' });
+        }
+        if (url.includes('/m3?')) return json({ permalink: 'https://www.instagram.com/p/xyz/' });
+        return json({ error: { code: 1 } }, 400);
+      })
+    );
+    expect(await publishDuePosts()).toEqual({ posted: 1, failed: 0 });
+    expect(bodies[0]).toContain('is_carousel_item=true');
+    expect(bodies[1]).toContain('media_type=VIDEO');
+    expect(bodies[2]).toContain('media_type=CAROUSEL');
+    expect(bodies[2]).toContain('children=c1%2Cc2');
+    expect(bodies[2]).toContain('caption=Two+looks');
   });
 });

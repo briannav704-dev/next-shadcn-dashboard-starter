@@ -12,8 +12,9 @@ begin
   insert into kouture.social_tokens (platform, token_ciphertext, instagram_id, expires_at)
   values ('instagram', 'v1.sealed-for-scheduler', '1784', now() + interval '50 days')
   on conflict (owner_id, platform) do update set instagram_id = excluded.instagram_id;
-  insert into kouture.scheduled_posts (item_id, publish_at, media_url, media_kind)
-  values (v_item, now() - interval '1 minute', 'https://example.com/signed.jpg', 'image');
+  insert into kouture.scheduled_posts (item_id, publish_at, media_url, media_kind, media)
+  values (v_item, now() - interval '1 minute', 'https://example.com/signed.jpg', 'image',
+          '[{"url":"https://example.com/signed.jpg","kind":"image"},{"url":"https://example.com/2.mp4","kind":"video"}]');
   -- No pg_cron in the test database: the config is saved, the ping isn't running.
   v_ok := kouture.enable_post_scheduler('https://app.example.com/api/cron/publish',
             encode(sha256(convert_to('s3cret', 'UTF8')), 'hex'));
@@ -36,7 +37,8 @@ begin
   end if;
   for r in select * from kouture.scheduler_claim('s3cret') loop
     n := n + 1;
-    if r.caption <> 'Chrome ✨' or r.token_platform <> 'instagram' or r.instagram_id <> '1784' then
+    if r.caption <> 'Chrome ✨' or r.token_platform <> 'instagram' or r.instagram_id <> '1784'
+       or jsonb_array_length(r.media) <> 2 then
       raise exception 'FAIL: claim returned the wrong post details';
     end if;
     perform kouture.scheduler_finish('s3cret', r.id, true, 'https://www.instagram.com/p/abc/', null);

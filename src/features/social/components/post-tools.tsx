@@ -25,7 +25,11 @@ export type PostToolsItem = {
   mediaKind: 'image' | 'video' | null;
   publishedAt: string | null;
   postUrl: string | null;
+  /** Photos and videos attached, cover included. */
+  slideCount?: number;
 };
+
+const MAX_SLIDES = 10;
 
 export type PostSchedule = {
   publishAt: string;
@@ -59,6 +63,7 @@ export function PostTools({
   schedule?: PostSchedule | null;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const slideCount = item.slideCount ?? (item.mediaKind ? 1 : 0);
   const [pending, startTransition] = useTransition();
   const [picking, setPicking] = useState(false);
   const [when, setWhen] = useState(defaultTime);
@@ -82,43 +87,53 @@ export function PostTools({
     );
   }
 
-  function upload(file: File) {
+  /** Uploads one file and attaches it; returns an error message, or null when it worked. */
+  async function uploadOne(file: File): Promise<string | null> {
+    const video = file.type.startsWith('video/');
+    if (video && file.size > MAX_VIDEO_BYTES) return `${file.name} is over 50 MB. Trim it first.`;
+    if (video && !['video/mp4', 'video/quicktime'].includes(file.type)) {
+      return 'Videos must be MP4 or MOV.';
+    }
+    const body = video ? file : await prepareImage(file);
+    const kind = video ? 'video' : 'image';
+    const ext = video ? (file.type === 'video/mp4' ? 'mp4' : 'mov') : 'jpg';
+    const prepared = await prepareMediaUploadAction({ itemId: item.id, kind, ext });
+    if (!prepared.ok) return prepared.error;
+    if (prepared.data.uploadUrl) {
+      const response = await fetch(prepared.data.uploadUrl, {
+        method: 'PUT',
+        headers: { 'content-type': video ? file.type : 'image/jpeg' },
+        body
+      });
+      if (!response.ok) return 'The upload didn’t finish. Try again.';
+    }
+    const attached = await attachMediaAction({ itemId: item.id, path: prepared.data.path, kind });
+    return attached.ok ? null : attached.error;
+  }
+
+  // Several files at once make a carousel, in the order picked.
+  function upload(files: File[]) {
+    const room = MAX_SLIDES - slideCount;
+    const batch = files.slice(0, room);
+    if (files.length > room)
+      toast.error(`A post holds up to ${MAX_SLIDES}; adding the first ${room}.`);
     startTransition(async () => {
+      let added = 0;
       try {
-        const video = file.type.startsWith('video/');
-        if (video && file.size > MAX_VIDEO_BYTES) {
-          toast.error('That video is over 50 MB. Trim it or save it smaller first.');
-          return;
+        for (const file of batch) {
+          const problem = await uploadOne(file);
+          if (problem) {
+            toast.error(problem);
+            break;
+          }
+          added++;
         }
-        if (video && !['video/mp4', 'video/quicktime'].includes(file.type)) {
-          toast.error('Videos must be MP4 or MOV.');
-          return;
-        }
-        const body = video ? file : await prepareImage(file);
-        const kind = video ? 'video' : 'image';
-        const ext = video ? (file.type === 'video/mp4' ? 'mp4' : 'mov') : 'jpg';
-        const prepared = await prepareMediaUploadAction({ itemId: item.id, kind, ext });
-        if (!prepared.ok) return void toast.error(prepared.error);
-        if (prepared.data.uploadUrl) {
-          const response = await fetch(prepared.data.uploadUrl, {
-            method: 'PUT',
-            headers: { 'content-type': video ? file.type : 'image/jpeg' },
-            body
-          });
-          if (!response.ok) return void toast.error('The upload didn’t finish. Try again.');
-        }
-        const attached = await attachMediaAction({
-          itemId: item.id,
-          path: prepared.data.path,
-          kind
-        });
-        if (!attached.ok) return void toast.error(attached.error);
-        toast.success(video ? 'Video added' : 'Photo added');
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Couldn’t add that file.');
       } finally {
         if (fileRef.current) fileRef.current.value = '';
       }
+      if (added > 0) toast.success(added === 1 ? 'Added' : `Added ${added}`);
     });
   }
 
@@ -158,18 +173,24 @@ export function PostTools({
         accept='image/*,video/mp4,video/quicktime'
         className='hidden'
         aria-label='Choose a photo or video'
+        multiple
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) upload(file);
+          const files = Array.from(e.target.files ?? []);
+          if (files.length) upload(files);
         }}
       />
       {item.mediaKind ? (
         <span className='bg-blush/60 text-rose inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2 text-[0.7rem]'>
-          {item.mediaKind === 'video' ? 'Video' : 'Photo'} ✓
+          {slideCount > 1
+            ? `Carousel · ${slideCount}`
+            : item.mediaKind === 'video'
+              ? 'Video'
+              : 'Photo'}{' '}
+          ✓
           <button
             type='button'
             className='hover:bg-blush grid size-4 place-items-center rounded-full'
-            aria-label='Remove the photo or video'
+            aria-label='Remove all photos and videos'
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
@@ -181,7 +202,8 @@ export function PostTools({
             <Icons.close className='size-3' aria-hidden />
           </button>
         </span>
-      ) : (
+      ) : null}
+      {slideCount < MAX_SLIDES && (
         <Button
           variant='outline'
           size='xs'
@@ -190,7 +212,7 @@ export function PostTools({
           onClick={() => fileRef.current?.click()}
         >
           {pending ? <Icons.spinner className='size-3 animate-spin' /> : null}
-          Add photo/video
+          {item.mediaKind ? 'Add more' : 'Add photo/video'}
         </Button>
       )}
       {aiOn && (

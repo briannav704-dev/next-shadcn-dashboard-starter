@@ -14,6 +14,7 @@ export type DuePost = {
   itemId: string;
   mediaUrl: string;
   mediaKind: 'image' | 'video';
+  media: { url: string; kind: 'image' | 'video' }[];
   caption: string | null;
   tokenPlatform: 'meta' | 'instagram' | null;
   tokenCiphertext: string | null;
@@ -26,6 +27,7 @@ type DueRow = {
   item_id: string;
   media_url: string;
   media_kind: DuePost['mediaKind'];
+  media: DuePost['media'] | null;
   caption: string | null;
   token_platform: DuePost['tokenPlatform'];
   token_ciphertext: string | null;
@@ -53,6 +55,8 @@ export function createSchedulerRepository(secret: string) {
         itemId: r.item_id,
         mediaUrl: r.media_url,
         mediaKind: r.media_kind,
+        // Posts scheduled before carousels carry only the single media link.
+        media: r.media?.length ? r.media : [{ url: r.media_url, kind: r.media_kind }],
         caption: r.caption,
         tokenPlatform: r.token_platform,
         tokenCiphertext: r.token_ciphertext,
