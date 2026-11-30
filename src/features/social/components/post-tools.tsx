@@ -27,6 +27,8 @@ export type PostToolsItem = {
   postUrl: string | null;
   /** Photos and videos attached, cover included. */
   slideCount?: number;
+  scheduledOn?: string | null;
+  notes?: string | null;
 };
 
 const MAX_SLIDES = 10;
@@ -43,10 +45,17 @@ function localInputValue(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function defaultTime(): string {
+/** The planned day at Linda's suggested time ("Post at 19:00" in the notes), else tomorrow 6 PM. */
+function defaultTime(item: { scheduledOn?: string | null; notes?: string | null }): string {
+  const time = item.notes?.match(/Post at ([01]\d|2[0-3]):([0-5]\d)/);
   const d = new Date();
-  d.setDate(d.getDate() + 1);
-  d.setHours(18, 0, 0, 0);
+  if (item.scheduledOn && item.scheduledOn > localInputValue(d).slice(0, 10)) {
+    const [y, m, day] = item.scheduledOn.split('-').map(Number);
+    d.setFullYear(y, m - 1, day);
+  } else {
+    d.setDate(d.getDate() + 1);
+  }
+  d.setHours(time ? Number(time[1]) : 18, time ? Number(time[2]) : 0, 0, 0);
   return localInputValue(d);
 }
 
@@ -66,7 +75,7 @@ export function PostTools({
   const slideCount = item.slideCount ?? (item.mediaKind ? 1 : 0);
   const [pending, startTransition] = useTransition();
   const [picking, setPicking] = useState(false);
-  const [when, setWhen] = useState(defaultTime);
+  const [when, setWhen] = useState(() => defaultTime(item));
 
   if (item.channel !== 'instagram') return null;
   // Marked published by hand: it went out outside the app.

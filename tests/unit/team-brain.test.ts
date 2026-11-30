@@ -154,3 +154,59 @@ describe('parseRoom', () => {
     expect(() => parseRoom(null)).toThrow();
   });
 });
+
+describe('Linda’s week plan', () => {
+  const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+  const post = (day: string, extra: Record<string, unknown> = {}) => ({
+    title: `Post ${day}`,
+    day,
+    time: '19:00',
+    format: 'reel',
+    shoot: 'Film the chrome powder going on',
+    caption: 'Chrome season ✨',
+    ...extra
+  });
+
+  it('keeps posts inside the week, one per day, sorted, at most five', async () => {
+    const { parseWeekPlan } = await import('@/features/team/brain');
+    const plan = parseWeekPlan(
+      {
+        posts: [
+          post('2026-12-03'),
+          post('2026-12-01', { time: '25:99', format: 'story' }),
+          post('2026-12-03', { title: 'Same day again' }),
+          post('2027-01-01'),
+          post('2026-12-02'),
+          post('2026-12-04'),
+          post('2026-12-05')
+        ]
+      },
+      days
+    );
+    expect(plan.map((p) => p.day)).toEqual(days);
+    expect(plan[0]).toMatchObject({ time: '18:00', format: 'photo' });
+    expect(plan.some((p) => p.title === 'Same day again')).toBe(false);
+  });
+
+  it('rejects an empty plan', async () => {
+    const { parseWeekPlan } = await import('@/features/team/brain');
+    expect(() => parseWeekPlan({ posts: [post('2030-01-01')] }, days)).toThrow();
+  });
+
+  it('plans from her numbers and voice, without inventing offers', async () => {
+    const { weekPlanSystemPrompt } = await import('@/features/team/brain');
+    const system = weekPlanSystemPrompt({
+      voice: { description: 'Sweet and bubbly', examples: null },
+      days: [{ day: '2026-12-01', weekday: 'Tuesday' }],
+      stats: 'Reels get the most engagement.',
+      alreadyPlanned: ['Gift card promo (2026-12-03)'],
+      services: ['Gel-X Full Set'],
+      bookingUrl: 'https://book.example.com'
+    });
+    expect(system).toContain('Sweet and bubbly');
+    expect(system).toContain('Reels get the most engagement.');
+    expect(system).toContain('Gift card promo (2026-12-03)');
+    expect(system).toContain('Tuesday 2026-12-01');
+    expect(system).toContain('Never invent prices');
+  });
+});

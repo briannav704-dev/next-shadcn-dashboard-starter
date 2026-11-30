@@ -242,3 +242,95 @@ Rules:
 - Then a blank line and 5 to 10 relevant hashtags (nails, the style, the city if she mentions one).
 - Never invent prices, discounts, dates or client names that aren't in the request.`;
 }
+
+export const WEEK_PLAN_SCHEMA = {
+  type: 'object',
+  properties: {
+    posts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          day: { type: 'string', description: 'YYYY-MM-DD' },
+          time: { type: 'string', description: 'HH:MM, 24-hour, her local time' },
+          format: { type: 'string', enum: ['photo', 'carousel', 'reel'] },
+          shoot: { type: 'string', description: 'What to photograph or film' },
+          caption: { type: 'string' }
+        },
+        required: ['title', 'day', 'time', 'format', 'shoot', 'caption'],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ['posts'],
+  additionalProperties: false
+} as const;
+
+export type PlannedPost = {
+  title: string;
+  day: string;
+  time: string;
+  format: 'photo' | 'carousel' | 'reel';
+  shoot: string;
+  caption: string;
+};
+
+/** Keeps 3–5 sensible posts inside the next seven days, one per day at most. */
+export function parseWeekPlan(value: unknown, days: string[]): PlannedPost[] {
+  const list = (value as { posts?: unknown })?.posts;
+  if (!Array.isArray(list)) throw new Error('missing posts');
+  const allowed = new Set(days);
+  const used = new Set<string>();
+  const posts: PlannedPost[] = [];
+  for (const p of list as Partial<PlannedPost>[]) {
+    if (!p || typeof p.title !== 'string' || typeof p.caption !== 'string') continue;
+    if (typeof p.day !== 'string' || !allowed.has(p.day) || used.has(p.day)) continue;
+    const time =
+      typeof p.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(p.time) ? p.time : '18:00';
+    const format = ['photo', 'carousel', 'reel'].includes(p.format ?? '') ? p.format! : 'photo';
+    used.add(p.day);
+    posts.push({
+      title: p.title.trim().slice(0, 160),
+      day: p.day,
+      time,
+      format,
+      shoot: typeof p.shoot === 'string' ? p.shoot.trim().slice(0, 500) : '',
+      caption: p.caption.trim().slice(0, 2200)
+    });
+    if (posts.length === 5) break;
+  }
+  if (posts.length === 0) throw new Error('no usable posts');
+  return posts.toSorted((a, b) => a.day.localeCompare(b.day));
+}
+
+/** Linda planning the coming week of Instagram, from what has worked and what's booked. */
+export function weekPlanSystemPrompt(input: {
+  voice: BrandVoice | null;
+  days: { day: string; weekday: string }[];
+  stats: string;
+  alreadyPlanned: string[];
+  services: string[];
+  bookingUrl: string;
+}): string {
+  const linda = AGENTS.social_media_manager;
+  return `You are ${linda.name}, the ${linda.title} for ${BUSINESS.name}, a nail salon. Plan the owner's Instagram for the next seven days.
+
+${voiceSection(input.voice)}
+
+What her numbers say:
+${input.stats}
+
+Her services: ${input.services.length ? input.services.join(', ') : 'nail sets, fills, manicures, pedicures and nail art'}.
+Already planned this week (don't repeat these): ${input.alreadyPlanned.length ? input.alreadyPlanned.join('; ') : 'nothing'}.
+
+Days you can use (her local dates): ${input.days.map((d) => `${d.weekday} ${d.day}`).join(', ')}.
+
+Rules:
+- 3 to 5 posts, at most one per day, favouring the format and weekday that do best for her.
+- Feed posts and Reels only (no stories). Mix it up: finished sets, before-and-after, a quick video of the process, a tip, a promo or availability post.
+- "shoot" tells her exactly what to photograph or film in one sentence, using work she already does in the chair.
+- Captions follow her brand voice: hook first line, 1 to 4 short lines, a soft call to book through the link in bio (booking page: ${input.bookingUrl}; don't paste it), then 5 to 10 hashtags.
+- time is when her followers are likely online; evenings around 18:00–20:00 unless her numbers say otherwise.
+- Never invent prices, discounts, dates or client names.`;
+}

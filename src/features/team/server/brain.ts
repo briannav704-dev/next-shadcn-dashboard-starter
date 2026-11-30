@@ -2,7 +2,8 @@ import 'server-only';
 
 import { loadLifeSnapshot } from '@/features/assistant/server/run-assistant';
 import { runAssistant } from '@/features/assistant/rules';
-import { dayKey } from '@/lib/dates';
+import { addDays, dayKey, todayKey } from '@/lib/dates';
+import { MEDIA_LABEL, captionPreview, summarize } from '@/features/social/lib/stats';
 import { BUSINESS } from '@/config/business';
 import { engagement } from '@/features/social/lib/stats';
 import { DAILY_AI_MESSAGES, aiJson, aiReply } from '@/server/ai';
@@ -17,11 +18,15 @@ import {
   type RoomMessage,
   agentSystemPrompt,
   assistantSystemPrompt,
+  type PlannedPost,
+  WEEK_PLAN_SCHEMA,
   captionSystemPrompt,
   parseRoom,
+  parseWeekPlan,
   roomSystemPrompt,
   roomTurns,
-  toTurns
+  toTurns,
+  weekPlanSystemPrompt
 } from '../brain';
 import { runTeam } from '../rules';
 
@@ -152,4 +157,70 @@ export async function writeCaption(
     .replace(/^["“]|["”]$/g, '')
     .trim()
     .slice(0, 2200);
+}
+
+/** Linda's plan for the next seven days of Instagram. Returns the posts; the caller saves them. */
+export async function planWeek(session: OwnerSession, now = new Date()): Promise<PlannedPost[]> {
+  const tz = session.profile.timezone;
+  const today = todayKey(tz, now);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i + 1)).map((day) => ({
+    day,
+    weekday: new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(
+      new Date(`${day}T12:00:00Z`)
+    )
+  }));
+  const { entities } = session.repos;
+  const [voice, accounts, posts, followers, planned, services] = await Promise.all([
+    loadVoice(session),
+    entities('kouture.social_accounts')
+      .list()
+      .catch(() => []),
+    entities('kouture.social_posts')
+      .list({ order: [{ field: 'postedAt', ascending: false }], limit: 60 })
+      .catch(() => []),
+    entities('kouture.social_followers')
+      .list()
+      .catch(() => []),
+    entities('kouture.marketing_items').list({
+      range: { field: 'scheduledOn', gte: days[0].day, lte: days[6].day }
+    }),
+    entities('kouture.services')
+      .list({ eq: { active: true } })
+      .catch(() => [])
+  ]);
+  const instagram = accounts.find((a) => a.platform === 'instagram');
+  let stats = 'Instagram isn’t connected yet, so plan from general nail-salon know-how.';
+  if (instagram) {
+    const summary = summarize({ account: instagram, posts, followers, now, timeZone: tz });
+    stats = [
+      `${summary.followers ?? 'Unknown'} followers; ${summary.postsLast30} posts in the last 30 days.`,
+      summary.bestType ? `${MEDIA_LABEL[summary.bestType.type]} get the most engagement.` : null,
+      summary.bestWeekday ? `${summary.bestWeekday} posts do best.` : null,
+      summary.topPosts.length
+        ? `Top recent posts: ${summary.topPosts.map((p) => `"${captionPreview(p.caption, 10)}"`).join('; ')}.`
+        : null
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+  const system = weekPlanSystemPrompt({
+    voice,
+    days,
+    stats,
+    alreadyPlanned: planned
+      .filter((m) => m.channel === 'instagram')
+      .map((m) => `${m.title} (${m.scheduledOn})`),
+    services: services.map((s) => s.name).slice(0, 15),
+    bookingUrl: readEnv().NAILZY_BOOKING_URL ?? BUSINESS.nailzyBookingUrl
+  });
+  return aiJson(
+    system,
+    [{ role: 'user', content: 'Plan my Instagram for the next seven days.' }],
+    WEEK_PLAN_SCHEMA as unknown as Record<string, unknown>,
+    (value) =>
+      parseWeekPlan(
+        value,
+        days.map((d) => d.day)
+      )
+  );
 }

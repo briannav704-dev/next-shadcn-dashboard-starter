@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { z } from 'zod';
 
-import { assertUnderDailyCap, writeCaption } from '@/features/team/server/brain';
+import { assertUnderDailyCap, planWeek, writeCaption } from '@/features/team/server/brain';
 import { type ActionResult, runAction } from '@/server/action-result';
 import { aiEnabled } from '@/server/ai';
 import { MEDIA_PATH } from '@/server/entities/definitions';
@@ -166,5 +166,38 @@ export async function cancelScheduleAction(input: { itemId: string }): Promise<A
     await cancelSchedule(session, itemId);
     refresh();
     return undefined;
+  });
+}
+
+const FORMAT_KIND = { photo: 'post', carousel: 'post', reel: 'reel' } as const;
+
+/** Linda drafts the coming week of Instagram into the planner, ready for photos. */
+export async function planWeekAction(): Promise<ActionResult<{ planned: number }>> {
+  return runAction(z.undefined(), undefined, async () => {
+    if (!aiEnabled()) throw new AppError('INVALID', 'Linda needs the AI brain to plan your week.');
+    const session = await requireOwnerAction();
+    await assertUnderDailyCap(session, new Date());
+    const plan = await planWeek(session);
+    const items = session.repos.entities('kouture.marketing_items');
+    for (const post of plan) {
+      await items.insert({
+        title: post.title,
+        channel: 'instagram',
+        kind: FORMAT_KIND[post.format],
+        scheduledOn: post.day,
+        status: 'drafting',
+        caption: post.caption,
+        notes: [
+          `Post at ${post.time}`,
+          post.format === 'carousel' ? 'Format: carousel (add several photos)' : null,
+          post.shoot ? `Shoot: ${post.shoot}` : null,
+          'Planned by Linda'
+        ]
+          .filter(Boolean)
+          .join('\n')
+      });
+    }
+    refresh();
+    return { planned: plan.length };
   });
 }
