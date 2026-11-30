@@ -10,6 +10,7 @@ import {
   MARKETING_STATUS_LABEL,
   SOCIAL_CHANNELS
 } from '@/features/kouture/forms';
+import { PlanWeekButton } from '@/features/social/components/plan-week-button';
 import { PostTools } from '@/features/social/components/post-tools';
 import { ConnectStatusToast } from '@/features/social/components/social-controls';
 import { SocialInsights } from '@/features/social/components/social-insights';
@@ -98,13 +99,16 @@ export default async function SocialPage({ searchParams }: PageProps) {
       pageTitle='Social planner'
       pageDescription='How your posts are doing, and every post from idea to published.'
       pageHeaderAction={
-        <AddButton
-          entity='kouture.marketing_items'
-          label='New post'
-          title='New post'
-          fields={socialFields}
-          initial={{ channel: 'instagram', kind: 'post', status: 'idea' }}
-        />
+        <div className='flex flex-wrap gap-2'>
+          {aiOn && <PlanWeekButton />}
+          <AddButton
+            entity='kouture.marketing_items'
+            label='New post'
+            title='New post'
+            fields={socialFields}
+            initial={{ channel: 'instagram', kind: 'post', status: 'idea' }}
+          />
+        </div>
       }
     >
       <ConnectStatusToast status={connectStatus ?? null} />
