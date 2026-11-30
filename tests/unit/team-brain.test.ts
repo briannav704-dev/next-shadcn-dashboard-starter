@@ -210,3 +210,28 @@ describe('Linda’s week plan', () => {
     expect(system).toContain('Never invent prices');
   });
 });
+
+describe('comment replies', () => {
+  it('keeps only replies for the comments asked about', async () => {
+    const { parseReplies } = await import('@/features/team/brain');
+    const replies = parseReplies(
+      {
+        replies: [
+          { id: 'a', reply: '  Thank you love! 💕 ' },
+          { id: 'zzz', reply: 'not asked' },
+          { id: 'b', reply: '' }
+        ]
+      },
+      ['a', 'b']
+    );
+    expect([...replies]).toEqual([['a', 'Thank you love! 💕']]);
+    expect(() => parseReplies({}, ['a'])).toThrow();
+  });
+
+  it('sends price questions to DMs and never invents offers', async () => {
+    const { commentRepliesSystemPrompt } = await import('@/features/team/brain');
+    const system = commentRepliesSystemPrompt({ voice: null, bookingUrl: 'https://b.example' });
+    expect(system).toContain('invite them to DM, never guess');
+    expect(system).toContain('Never invent prices');
+  });
+});

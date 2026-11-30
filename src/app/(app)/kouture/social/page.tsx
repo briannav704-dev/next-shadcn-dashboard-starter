@@ -14,7 +14,9 @@ import { PlanWeekButton } from '@/features/social/components/plan-week-button';
 import { PostTools } from '@/features/social/components/post-tools';
 import { ConnectStatusToast } from '@/features/social/components/social-controls';
 import { SocialInsights } from '@/features/social/components/social-insights';
-import { summarize } from '@/features/social/lib/stats';
+import { captionPreview, summarize } from '@/features/social/lib/stats';
+import { CommentsInbox } from '@/features/social/components/comments-inbox';
+import { SectionCard } from '@/components/lux/section-card';
 import { canPasteInstagramToken, instagramApp, metaApp } from '@/features/social/server/sync';
 import { addDays, relativeDayLabel, todayKey } from '@/lib/dates';
 import { cn } from '@/lib/utils';
@@ -51,34 +53,41 @@ export default async function SocialPage({ searchParams }: PageProps) {
   const { social: connectStatus } = await searchParams;
   const today = todayKey(profile.timezone);
   const now = requestNow();
-  const [all, accounts, socialPosts, followers, tokens, schedules, slides] = await Promise.all([
-    repos.entities('kouture.marketing_items').list({ order: [{ field: 'scheduledOn' }] }),
-    // Before the database update these tables don't exist; the planner still works.
-    repos
-      .entities('kouture.social_accounts')
-      .list()
-      .catch(() => []),
-    repos
-      .entities('kouture.social_posts')
-      .list({ order: [{ field: 'postedAt', ascending: false }], limit: 120 })
-      .catch(() => []),
-    repos
-      .entities('kouture.social_followers')
-      .list({ range: { field: 'day', gte: addDays(today, -120) } })
-      .catch(() => []),
-    repos
-      .entities('kouture.social_tokens')
-      .list()
-      .catch(() => []),
-    repos
-      .entities('kouture.scheduled_posts')
-      .list()
-      .catch(() => []),
-    repos
-      .entities('kouture.post_media')
-      .list()
-      .catch(() => [])
-  ]);
+  const [all, accounts, socialPosts, followers, tokens, schedules, slides, openComments] =
+    await Promise.all([
+      repos.entities('kouture.marketing_items').list({ order: [{ field: 'scheduledOn' }] }),
+      // Before the database update these tables don't exist; the planner still works.
+      repos
+        .entities('kouture.social_accounts')
+        .list()
+        .catch(() => []),
+      repos
+        .entities('kouture.social_posts')
+        .list({ order: [{ field: 'postedAt', ascending: false }], limit: 120 })
+        .catch(() => []),
+      repos
+        .entities('kouture.social_followers')
+        .list({ range: { field: 'day', gte: addDays(today, -120) } })
+        .catch(() => []),
+      repos
+        .entities('kouture.social_tokens')
+        .list()
+        .catch(() => []),
+      repos
+        .entities('kouture.scheduled_posts')
+        .list()
+        .catch(() => []),
+      repos
+        .entities('kouture.post_media')
+        .list()
+        .catch(() => []),
+      repos
+        .entities('kouture.social_comments')
+        .list({ order: [{ field: 'commentedAt', ascending: false }], limit: 100 })
+        .then((list) => list.filter((c) => c.status === 'new' || c.status === 'drafted'))
+        .catch(() => null)
+    ]);
+  const captionByPost = new Map(socialPosts.map((p) => [p.externalId, p.caption]));
   const extraSlides = new Map<string, number>();
   for (const s of slides) extraSlides.set(s.itemId, (extraSlides.get(s.itemId) ?? 0) + 1);
   const scheduleFor = new Map(schedules.map((p) => [p.itemId, p]));
@@ -132,6 +141,25 @@ export default async function SocialPage({ searchParams }: PageProps) {
           timeZone={profile.timezone}
         />
       </div>
+      {openComments !== null && (tokens.length > 0 || mode === 'demo') && (
+        <div id='comments' className='mb-6 scroll-mt-20'>
+          <SectionCard title='Comments' eyebrow={`${openComments.length} waiting for a reply`}>
+            <CommentsInbox
+              aiOn={aiOn}
+              timeZone={profile.timezone}
+              comments={openComments.map((c) => ({
+                id: c.id,
+                username: c.username,
+                body: c.body,
+                commentedAt: c.commentedAt,
+                status: c.status as 'new' | 'drafted',
+                draft: c.draft,
+                postLabel: captionPreview(captionByPost.get(c.postExternalId) ?? null, 6)
+              }))}
+            />
+          </SectionCard>
+        </div>
+      )}
       <h2 className='font-display mb-3 text-xl font-medium'>Post planner</h2>
       <div className='-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-5 md:overflow-visible md:px-0'>
         {MARKETING_STATUSES.map((status) => {
