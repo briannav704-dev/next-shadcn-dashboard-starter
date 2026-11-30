@@ -2016,3 +2016,11 @@ create trigger social_comments_audit after insert or update or delete on kouture
   for each row execute function core.audit_row_change();
 create trigger social_comments_updated_at before update on kouture.social_comments
   for each row execute function core.set_updated_at();
+
+-- ─── 20261208000001_tiktok.sql ─────────────────────────────────────────────
+
+-- Kouture Life OS — TikTok. Its connection is stored like the others (sealed by
+-- the app); account_id is TikTok's open_id for the connected account.
+
+alter table kouture.social_tokens
+  add column if not exists account_id text check (length(account_id) <= 100);

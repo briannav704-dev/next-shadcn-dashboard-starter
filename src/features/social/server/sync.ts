@@ -9,6 +9,13 @@ import type { OwnerSession } from '@/server/session';
 
 import { type InstagramApp, exchangeInstagramCode, refreshInstagramToken } from './instagram-login';
 import {
+  type TikTokApp,
+  type TikTokTokens,
+  exchangeTikTokCode,
+  pullTikTok,
+  refreshTikTokToken
+} from './tiktok';
+import {
   type GraphAuth,
   type MetaApp,
   type PlatformPull,
@@ -167,7 +174,9 @@ export async function disconnectSocial(session: OwnerSession): Promise<void> {
     entities('kouture.social_tokens').list(),
     entities('kouture.social_accounts').list()
   ]);
-  for (const t of tokens) await entities('kouture.social_tokens').remove(t.id);
+  for (const t of tokens.filter((t) => t.platform !== 'tiktok')) {
+    await entities('kouture.social_tokens').remove(t.id);
+  }
   for (const a of accounts.filter((a) => a.platform !== 'tiktok')) {
     await entities('kouture.social_accounts').remove(a.id);
   }
@@ -196,7 +205,9 @@ export async function syncSocialForOwner(
   const igSecret = instagramSealSecret();
   const metaToken = meta ? tokens.find((t) => t.platform === 'meta') : undefined;
   const igToken = igSecret ? tokens.find((t) => t.platform === 'instagram') : undefined;
-  if (!metaToken && !igToken) return { status: 'not_connected' };
+  const tiktok = tiktokApp();
+  const ttToken = tiktok ? tokens.find((t) => t.platform === 'tiktok') : undefined;
+  if (!metaToken && !igToken && !ttToken) return { status: 'not_connected' };
 
   const accounts = await entities('kouture.social_accounts').list();
   const lastSync = accounts
@@ -208,7 +219,7 @@ export async function syncSocialForOwner(
   }
 
   const jobs: {
-    platform: 'instagram' | 'facebook';
+    platform: 'instagram' | 'facebook' | 'tiktok';
     externalId: string | null;
     pull: () => Promise<PlatformPull>;
   }[] = [];
@@ -245,6 +256,14 @@ export async function syncSocialForOwner(
         pull: () => pullFacebook(pageId, auth)
       });
     }
+  }
+
+  if (ttToken) {
+    jobs.push({
+      platform: 'tiktok',
+      externalId: ttToken.accountId,
+      pull: async () => pullTikTok(await tiktokAccess(session, now))
+    });
   }
 
   let posts = 0;
@@ -415,4 +434,65 @@ export async function instagramConnection(
     };
   }
   return null;
+}
+
+// ── TikTok ────────────────────────────────────────────────────────────────
+const TIKTOK_PURPOSE = 'tiktok-tokens';
+// Access tokens last a day; refresh a little before they run out.
+const TIKTOK_REFRESH_MARGIN_MS = 10 * 60_000;
+
+export function tiktokApp(): TikTokApp | null {
+  const env = readEnv();
+  if (!env.TIKTOK_CLIENT_KEY || !env.TIKTOK_CLIENT_SECRET) return null;
+  return { clientKey: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET };
+}
+
+async function saveTikTokTokens(session: OwnerSession, app: TikTokApp, tokens: TikTokTokens) {
+  await session.repos.entities('kouture.social_tokens').upsert({
+    platform: 'tiktok',
+    tokenCiphertext: seal(JSON.stringify(tokens), app.clientSecret, TIKTOK_PURPOSE),
+    pageId: null,
+    instagramId: null,
+    accountId: tokens.openId,
+    expiresAt: tokens.accessExpiresAt
+  });
+}
+
+export async function connectTikTok(
+  session: OwnerSession,
+  code: string,
+  redirectUri: string
+): Promise<SocialSyncResult> {
+  const app = tiktokApp();
+  if (!app) throw new Error('TikTok app is not configured');
+  await saveTikTokTokens(session, app, await exchangeTikTokCode(app, code, redirectUri));
+  return syncSocialForOwner(session, { force: true });
+}
+
+export async function disconnectTikTok(session: OwnerSession): Promise<void> {
+  const { entities } = session.repos;
+  for (const t of await entities('kouture.social_tokens').list({ eq: { platform: 'tiktok' } })) {
+    await entities('kouture.social_tokens').remove(t.id);
+  }
+  for (const a of await entities('kouture.social_accounts').list({ eq: { platform: 'tiktok' } })) {
+    await entities('kouture.social_accounts').remove(a.id);
+  }
+}
+
+/** A working TikTok access token, refreshed (and re-saved) when it's about to expire. */
+export async function tiktokAccess(session: OwnerSession, now = new Date()): Promise<string> {
+  const app = tiktokApp();
+  const [row] = await session.repos
+    .entities('kouture.social_tokens')
+    .list({ eq: { platform: 'tiktok' } });
+  if (!app || !row) throw new AppError('INVALID', 'Connect TikTok on the Social planner first.');
+  const tokens = JSON.parse(
+    open(row.tokenCiphertext, app.clientSecret, TIKTOK_PURPOSE)
+  ) as TikTokTokens;
+  if (Date.parse(tokens.accessExpiresAt) - now.getTime() > TIKTOK_REFRESH_MARGIN_MS) {
+    return tokens.access;
+  }
+  const fresh = await refreshTikTokToken(app, tokens.refresh, now);
+  await saveTikTokTokens(session, app, fresh);
+  return fresh.access;
 }

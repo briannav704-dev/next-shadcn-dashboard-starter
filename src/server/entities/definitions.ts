@@ -1010,6 +1010,7 @@ export const ENTITIES = {
       tokenCiphertext: z.string(),
       pageId: z.string().nullable(),
       instagramId: z.string().nullable(),
+      accountId: z.string().nullable().default(null),
       expiresAt: z.string().nullable()
     }),
     input: z.object({
@@ -1017,6 +1018,7 @@ export const ENTITIES = {
       tokenCiphertext: z.string().min(20).max(4000),
       pageId: optionalText(100),
       instagramId: optionalText(100),
+      accountId: optionalText(100),
       expiresAt: dateTime.nullish().transform((v) => v ?? null)
     }),
     label: () => 'social connection',
