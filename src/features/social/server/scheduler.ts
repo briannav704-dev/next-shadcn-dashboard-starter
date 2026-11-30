@@ -10,7 +10,7 @@ import type { OwnerSession } from '@/server/session';
 
 import { refreshInstagramToken } from './instagram-login';
 import type { GraphAuth } from './meta';
-import { publishToInstagram } from './publish';
+import { postSlides, publishToInstagram } from './publish';
 import {
   INSTAGRAM_PURPOSE,
   REFRESH_WHEN_LEFT_MS,
@@ -65,15 +65,13 @@ export async function schedulePost(
     throw new AppError('INVALID', 'Add META_APP_SECRET in Vercel first.');
   }
 
-  const mediaUrl = await session.repos.media.signedUrl(
-    item.mediaPath,
-    Math.ceil((lead + LINK_GRACE_MS) / 1000)
-  );
+  const slides = await postSlides(session, item, Math.ceil((lead + LINK_GRACE_MS) / 1000));
   await session.repos.entities('kouture.scheduled_posts').upsert({
     itemId,
     publishAt: publishAt.toISOString(),
-    mediaUrl,
-    mediaKind: item.mediaKind,
+    mediaUrl: slides[0].url,
+    mediaKind: slides[0].kind,
+    media: slides,
     status: 'pending',
     attempts: 0,
     lastError: null
@@ -120,8 +118,7 @@ export async function publishDuePosts(now = new Date()): Promise<DueRunResult> {
       const postUrl = await publishToInstagram({
         auth,
         userId: post.instagramId!,
-        mediaUrl: post.mediaUrl,
-        mediaKind: post.mediaKind,
+        slides: post.media,
         caption: post.caption
       });
       await repo.finish(post.id, { ok: true, postUrl });

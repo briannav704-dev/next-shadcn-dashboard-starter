@@ -13,7 +13,7 @@ import { MEDIA_PATH } from '@/server/entities/definitions';
 import { AppError } from '@/server/errors';
 import { type OwnerSession, requireOwnerAction } from '@/server/session';
 
-import { type PublishResult, publishMarketingItem } from './publish';
+import { MAX_SLIDES, type PublishResult, publishMarketingItem } from './publish';
 import { type ScheduleResult, cancelSchedule, schedulePost } from './scheduler';
 
 function refresh() {
@@ -69,26 +69,40 @@ export async function attachMediaAction(
     }
     const items = session.repos.entities('kouture.marketing_items');
     const item = await items.get(itemId);
-    await items.update(itemId, { mediaPath: path, mediaKind: kind });
-    // A scheduled post holds a link to the old file; she reschedules with the new one.
-    await cancelSchedule(session, itemId);
-    if (item.mediaPath && item.mediaPath !== path) {
-      await session.repos.media.remove(item.mediaPath).catch(() => undefined);
+    if (!item.mediaPath) {
+      await items.update(itemId, { mediaPath: path, mediaKind: kind });
+    } else {
+      // Already has a cover: this one becomes the next carousel slide.
+      const slides = session.repos.entities('kouture.post_media');
+      const existing = await slides.list({ eq: { itemId } });
+      if (existing.length + 1 >= MAX_SLIDES) {
+        await session.repos.media.remove(path).catch(() => undefined);
+        throw new AppError('INVALID', 'A carousel holds up to 10 photos and videos.');
+      }
+      await slides.insert({ itemId, path, kind });
     }
+    // A scheduled post holds links to the old files; she reschedules with the new set.
+    await cancelSchedule(session, itemId);
     refresh();
     return undefined;
   });
 }
 
+/** Removes every photo and video from the post. */
 export async function removeMediaAction(input: { itemId: string }): Promise<ActionResult> {
   return runAction(z.object({ itemId }), input, async ({ itemId }) => {
     const session = await requireOwnerAction();
     const items = session.repos.entities('kouture.marketing_items');
+    const slides = session.repos.entities('kouture.post_media');
     const item = await items.get(itemId);
-    if (!item.mediaPath) return undefined;
+    const extras = await slides.list({ eq: { itemId } }).catch(() => []);
+    if (!item.mediaPath && extras.length === 0) return undefined;
     await items.update(itemId, { mediaPath: null, mediaKind: null });
+    for (const extra of extras) await slides.remove(extra.id);
     await cancelSchedule(session, itemId);
-    await session.repos.media.remove(item.mediaPath).catch(() => undefined);
+    for (const path of [item.mediaPath, ...extras.map((e) => e.path)]) {
+      if (path) await session.repos.media.remove(path).catch(() => undefined);
+    }
     refresh();
     return undefined;
   });

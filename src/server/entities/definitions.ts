@@ -71,6 +71,15 @@ const optionalCount = z
 /** `<owner uuid>/<file uuid>.<ext>` in the private social-media bucket. */
 export const MEDIA_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|mp4|mov)$/;
 
+/** One photo or video of a post, as a link Instagram can fetch. */
+const SLIDE = z.object({
+  url: z
+    .string()
+    .regex(/^https:\/\//)
+    .max(2000),
+  kind: z.enum(['image', 'video'])
+});
+
 export const GOAL_AREAS = ['personal', 'health', 'money', 'beauty', 'growth', 'travel'] as const;
 export const MEAL_SLOTS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export const TRIP_ITEM_KINDS = ['flight', 'stay', 'activity', 'dining', 'packing'] as const;
@@ -1012,6 +1021,24 @@ export const ENTITIES = {
     paths: ['/kouture/social'],
     uniqueBy: ['platform']
   }),
+  'kouture.post_media': entity({
+    schema: 'kouture',
+    table: 'post_media',
+    row: z.object({
+      id,
+      itemId: z.string(),
+      path: z.string(),
+      kind: z.enum(['image', 'video']),
+      createdAt: z.string()
+    }),
+    input: z.object({
+      itemId: z.string().min(1).max(64),
+      path: z.string().regex(MEDIA_PATH),
+      kind: z.enum(['image', 'video'])
+    }),
+    label: () => 'carousel slide',
+    paths: ['/kouture/social']
+  }),
   'kouture.scheduled_posts': entity({
     schema: 'kouture',
     table: 'scheduled_posts',
@@ -1021,6 +1048,7 @@ export const ENTITIES = {
       publishAt: z.string(),
       mediaUrl: z.string(),
       mediaKind: z.enum(['image', 'video']),
+      media: z.array(SLIDE).default([]),
       status: z.enum(['pending', 'publishing', 'done', 'failed', 'cancelled']),
       attempts: num,
       lastError: z.string().nullable()
@@ -1033,6 +1061,7 @@ export const ENTITIES = {
         .regex(/^https:\/\//)
         .max(2000),
       mediaKind: z.enum(['image', 'video']),
+      media: z.array(SLIDE).max(10).default([]),
       status: z.enum(['pending', 'publishing', 'done', 'failed', 'cancelled']).default('pending'),
       attempts: z.number().int().min(0).max(10).default(0),
       lastError: optionalText(500)
