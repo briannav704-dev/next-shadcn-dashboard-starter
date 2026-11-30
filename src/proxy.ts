@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { type NextRequest, NextResponse } from 'next/server';
 
 // /api/cron is pinged by the database timer; it checks its own secret.
-const PUBLIC_PATHS = ['/login', '/auth/callback', '/setup', '/api/cron'];
+const PUBLIC_PATHS = ['/login', '/auth/callback', '/setup', '/api/cron', '/privacy', '/terms'];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
