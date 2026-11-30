@@ -4,7 +4,11 @@ import { type NextRequest, NextResponse } from 'next/server';
 // /api/cron is pinged by the database timer; it checks its own secret.
 const PUBLIC_PATHS = ['/login', '/auth/callback', '/setup', '/api/cron', '/privacy', '/terms'];
 
+// TikTok fetches its site-verification file without signing in.
+const TIKTOK_VERIFICATION = /^\/(tiktok[A-Za-z0-9]{8,64}\.txt|api\/tiktok-verification\/.+)$/;
+
 function isPublic(pathname: string) {
+  if (TIKTOK_VERIFICATION.test(pathname)) return true;
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
