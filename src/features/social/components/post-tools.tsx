@@ -7,6 +7,7 @@ import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 
 import { MAX_VIDEO_BYTES, prepareImage } from '../lib/prepare-media';
+import { TikTokPost } from './tiktok-post';
 import {
   attachMediaAction,
   cancelScheduleAction,
@@ -64,11 +65,13 @@ export function PostTools({
   item,
   aiOn,
   instagramReady,
+  tiktokReady = false,
   schedule = null
 }: {
   item: PostToolsItem;
   aiOn: boolean;
   instagramReady: boolean;
+  tiktokReady?: boolean;
   schedule?: PostSchedule | null;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -77,10 +80,12 @@ export function PostTools({
   const [picking, setPicking] = useState(false);
   const [when, setWhen] = useState(() => defaultTime(item));
 
-  if (item.channel !== 'instagram') return null;
+  const isTikTok = item.channel === 'tiktok';
+  if (item.channel !== 'instagram' && !isTikTok) return null;
   // Marked published by hand: it went out outside the app.
   if (item.status === 'published' && !item.publishedAt) return null;
   if (item.publishedAt) {
+    if (isTikTok) return <p className='text-muted-foreground mt-2 text-xs'>Posted to TikTok</p>;
     return item.postUrl ? (
       <a
         href={item.postUrl}
@@ -122,7 +127,11 @@ export function PostTools({
 
   // Several files at once make a carousel, in the order picked.
   function upload(files: File[]) {
-    const room = MAX_SLIDES - slideCount;
+    if (isTikTok && files.some((f) => !f.type.startsWith('video/'))) {
+      toast.error('TikTok posts need a video.');
+      return;
+    }
+    const room = (isTikTok ? 1 : MAX_SLIDES) - slideCount;
     const batch = files.slice(0, room);
     if (files.length > room)
       toast.error(`A post holds up to ${MAX_SLIDES}; adding the first ${room}.`);
@@ -146,7 +155,9 @@ export function PostTools({
     });
   }
 
-  const canPost = instagramReady && item.mediaKind && item.caption?.trim();
+  const canPost = !isTikTok && instagramReady && item.mediaKind && item.caption?.trim();
+  // TikTok takes one video per post.
+  const maxFiles = isTikTok ? 1 : MAX_SLIDES;
   const queued = schedule && (schedule.status === 'pending' || schedule.status === 'publishing');
   const whenLabel = (iso: string) =>
     new Intl.DateTimeFormat('en-US', {
@@ -179,10 +190,10 @@ export function PostTools({
       <input
         ref={fileRef}
         type='file'
-        accept='image/*,video/mp4,video/quicktime'
+        accept={isTikTok ? 'video/mp4,video/quicktime' : 'image/*,video/mp4,video/quicktime'}
         className='hidden'
-        aria-label='Choose a photo or video'
-        multiple
+        aria-label={isTikTok ? 'Choose a video' : 'Choose a photo or video'}
+        multiple={!isTikTok}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           if (files.length) upload(files);
@@ -212,7 +223,7 @@ export function PostTools({
           </button>
         </span>
       ) : null}
-      {slideCount < MAX_SLIDES && (
+      {slideCount < maxFiles && (
         <Button
           variant='outline'
           size='xs'
@@ -221,7 +232,7 @@ export function PostTools({
           onClick={() => fileRef.current?.click()}
         >
           {pending ? <Icons.spinner className='size-3 animate-spin' /> : null}
-          {item.mediaKind ? 'Add more' : 'Add photo/video'}
+          {isTikTok ? 'Add video' : item.mediaKind ? 'Add more' : 'Add photo/video'}
         </Button>
       )}
       {aiOn && (
@@ -332,6 +343,9 @@ export function PostTools({
           <Icons.send className='size-3' aria-hidden />
           Post now
         </Button>
+      )}
+      {isTikTok && tiktokReady && item.mediaKind === 'video' && item.caption?.trim() && (
+        <TikTokPost itemId={item.id} />
       )}
     </div>
   );

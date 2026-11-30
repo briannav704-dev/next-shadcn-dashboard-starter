@@ -17,7 +17,12 @@ import { SocialInsights } from '@/features/social/components/social-insights';
 import { captionPreview, summarize } from '@/features/social/lib/stats';
 import { CommentsInbox } from '@/features/social/components/comments-inbox';
 import { SectionCard } from '@/components/lux/section-card';
-import { canPasteInstagramToken, instagramApp, metaApp } from '@/features/social/server/sync';
+import {
+  canPasteInstagramToken,
+  instagramApp,
+  metaApp,
+  tiktokApp
+} from '@/features/social/server/sync';
 import { addDays, relativeDayLabel, todayKey } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { MARKETING_STATUSES } from '@/server/entities/definitions';
@@ -135,8 +140,10 @@ export default async function SocialPage({ searchParams }: PageProps) {
           ready={{
             instagram: instagramApp() !== null,
             meta: metaApp() !== null,
-            paste: canPasteInstagramToken()
+            paste: canPasteInstagramToken(),
+            tiktok: tiktokApp() !== null
           }}
+          tiktokConnected={tokens.some((t) => t.platform === 'tiktok')}
           demo={mode === 'demo'}
           timeZone={profile.timezone}
         />
@@ -235,6 +242,7 @@ export default async function SocialPage({ searchParams }: PageProps) {
                         }}
                         aiOn={aiOn}
                         instagramReady={instagramReady}
+                        tiktokReady={mode === 'demo' || tokens.some((t) => t.platform === 'tiktok')}
                         schedule={scheduleFor.get(post.id) ?? null}
                       />
                     </li>

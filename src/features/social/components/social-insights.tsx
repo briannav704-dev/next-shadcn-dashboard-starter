@@ -17,6 +17,7 @@ import {
 import {
   ConnectButton,
   DisconnectMetaButton,
+  DisconnectTikTokButton,
   PasteInstagramToken,
   SyncSocialButton
 } from './social-controls';
@@ -144,18 +145,29 @@ export function SocialInsights({
   connectedVia,
   ready,
   demo,
-  timeZone
+  timeZone,
+  tiktokConnected = false
 }: {
   accounts: SocialAccount[];
   summaries: PlatformSummary[];
   /** The login the saved connection came from, if any. */
   connectedVia: 'instagram' | 'meta' | null;
   /** Which logins are set up in Vercel. */
-  ready: { instagram: boolean; meta: boolean; paste: boolean };
+  ready: { instagram: boolean; meta: boolean; paste: boolean; tiktok: boolean };
+  /** True when TikTok is connected (it has its own connection). */
+  tiktokConnected?: boolean;
   demo: boolean;
   timeZone: string;
 }) {
   const connected = connectedVia !== null;
+  const tiktokButton =
+    !demo && ready.tiktok ? (
+      tiktokConnected ? (
+        <DisconnectTikTokButton />
+      ) : (
+        <ConnectButton via='tiktok' secondary />
+      )
+    ) : null;
   if (!connected && accounts.length === 0) {
     return (
       <SectionCard title='Your social numbers' eyebrow={`${linda.name} · ${linda.title}`}>
@@ -168,6 +180,7 @@ export function SocialInsights({
           {ready.paste && <PasteInstagramToken />}
           {ready.instagram && <ConnectButton via='instagram' secondary={ready.paste} />}
           {ready.meta && <ConnectButton via='meta' secondary />}
+          {tiktokButton}
           {!ready.instagram && !ready.meta && !ready.paste && (
             <p className='bg-blush/50 rounded-xl px-3 py-2.5 text-sm leading-relaxed'>
               First, a one-time setup with Meta (about 15 minutes). The steps are in{' '}
@@ -194,6 +207,7 @@ export function SocialInsights({
           <ConnectButton via='instagram' reconnect />
         )}
         {!demo && connected && <DisconnectMetaButton />}
+        {tiktokButton}
       </div>
       {!demo && connectedVia === 'instagram' && ready.paste && <PasteInstagramToken compact />}
       <div className='grid gap-4 lg:grid-cols-2'>

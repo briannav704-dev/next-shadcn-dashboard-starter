@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Icons } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 
+import { disconnectTikTokAction } from '../server/tiktok-actions';
 import {
   disconnectSocialAction,
   saveInstagramTokenAction,
@@ -51,7 +52,7 @@ export function ConnectButton({
   reconnect = false,
   secondary = false
 }: {
-  via: 'instagram' | 'meta';
+  via: 'instagram' | 'meta' | 'tiktok';
   reconnect?: boolean;
   secondary?: boolean;
 }) {
@@ -59,7 +60,9 @@ export function ConnectButton({
     ? 'Reconnect'
     : via === 'instagram'
       ? 'Connect Instagram'
-      : 'Connect with a Facebook Page';
+      : via === 'tiktok'
+        ? 'Connect TikTok'
+        : 'Connect with a Facebook Page';
   return (
     <form action={`/api/social/${via}/start`} method='get'>
       <Button
@@ -204,5 +207,27 @@ export function PasteInstagramToken({ compact = false }: { compact?: boolean }) 
         </div>
       )}
     </form>
+  );
+}
+
+export function DisconnectTikTokButton() {
+  const [pending, startTransition] = useTransition();
+  return (
+    <Button
+      variant='ghost'
+      size='sm'
+      className='text-muted-foreground rounded-full'
+      disabled={pending}
+      onClick={() => {
+        if (!window.confirm('Disconnect TikTok? Past numbers stay in the app.')) return;
+        startTransition(async () => {
+          const result = await disconnectTikTokAction();
+          if (result.ok) toast.success('TikTok disconnected');
+          else toast.error(result.error);
+        });
+      }}
+    >
+      Disconnect TikTok
+    </Button>
   );
 }

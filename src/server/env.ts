@@ -41,6 +41,11 @@ const fields = {
   INSTAGRAM_APP_SECRET: z
     .string()
     .regex(/^[0-9a-f]{32}$/i, 'must be the 32-character Instagram App Secret'),
+  // Optional TikTok (developers.tiktok.com → your app → Client key / secret). Secret: Vercel only.
+  TIKTOK_CLIENT_KEY: z.string().regex(/^[A-Za-z0-9]{8,64}$/, 'must be the Client key from TikTok'),
+  TIKTOK_CLIENT_SECRET: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{16,128}$/, 'must be the Client secret from TikTok'),
   // Optional texting through Twilio. Secrets: set in Vercel only.
   TWILIO_ACCOUNT_SID: z
     .string()
