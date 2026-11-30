@@ -133,9 +133,7 @@ describe('TikTok', () => {
       chunk_size: 1000,
       total_chunk_count: 1
     });
-    expect((calls[1].init?.headers as Record<string, string>)['content-range']).toBe(
-      'bytes 0-999/1000'
-    );
+    expect(new Headers(calls[1].init?.headers).get('content-range')).toBe('bytes 0-999/1000');
   });
 
   it('explains the private-account rule for unapproved apps', async () => {
