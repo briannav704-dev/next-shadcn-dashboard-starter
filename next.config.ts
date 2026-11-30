@@ -17,6 +17,15 @@ const baseConfig: NextConfig = {
     // Keep error/warn so server failures still reach the logs and Sentry.
     removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error', 'warn'] } : false
   },
+  async rewrites() {
+    // TikTok site verification: /tiktok<token>.txt (see the route for why).
+    return [
+      {
+        source: '/:file(tiktok[A-Za-z0-9]{8,64}\\.txt)',
+        destination: '/api/tiktok-verification/:file'
+      }
+    ];
+  },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   }
