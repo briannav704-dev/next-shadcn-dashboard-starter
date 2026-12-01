@@ -11,9 +11,11 @@ export const metadata: Metadata = { title: 'Backups' };
 
 export default async function BackupsPage() {
   const { repos, profile } = await requireOwnerPage();
+  // Until the storage update is run (or if storage hiccups) the page still
+  // offers the download; only the weekly list is unavailable.
   const saved = await repos.backups.list().catch((error: unknown) => {
-    if (isAppError(error) && error.code === 'INVALID') return null;
-    throw error;
+    if (!isAppError(error) || error.code !== 'INVALID') console.error('[backups list]', error);
+    return null;
   });
   const when = (iso: string) =>
     iso
